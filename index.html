@@ -210,6 +210,7 @@ h1,h2,h3{font-weight:500;letter-spacing:-.01em;line-height:1.15;margin:0}
 .inv .nm{flex:1;display:flex;flex-direction:column}
 .inv .nm b{font-weight:500}
 .inv .nm small{color:var(--mut);font-size:13px}
+.inv .bin{width:44px;padding:0;justify-content:center;margin-left:-6px}.inv .bin svg{width:20px;height:20px}
 .note{background:var(--soft);border-radius:8px;padding:10px 12px;margin:0 0 12px;font-size:15px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 .chips button{min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:19px;background:#fff;cursor:pointer;font-size:14px;color:var(--mut)}
@@ -617,9 +618,11 @@ async function createProject(file,name){let img;const u=URL.createObjectURL(file
 /* ---------- my paints ---------- */
 function renderInv(){const l=inv();
  $('#invList').innerHTML=(S.paints?'':'<p class="note">This is an example starter set. Remove the paints you do not own and add your own from the Liquitex and Winsor & Newton ranges; the list is saved as soon as you change it.</p>')+
- (l.length?`<ul class="inv">${l.map(p=>`<li><span class="sw big" style="--c:${hx(p.hex)}"></span><span class="nm"><b>${esc(p.name)}</b><small>${p.src?esc(p.src)+', ':''}${nearTs(p.ts)[0].toLowerCase()} tinting strength</small></span><button class="btn" data-act="edit" data-id="${esc(p.id)}">Edit</button></li>`).join('')}</ul>`:'<p class="mut">No paints yet. Use Add paints to find the tubes you own.</p>')+
+ (l.length?`<ul class="inv">${l.map(p=>`<li><span class="sw big" style="--c:${hx(p.hex)}"></span><span class="nm"><b>${esc(p.name)}</b><small>${p.src?esc(p.src)+', ':''}${nearTs(p.ts)[0].toLowerCase()} tinting strength</small></span><button class="btn" data-act="edit" data-id="${esc(p.id)}">Edit</button><button class="btn danger bin" data-act="rm" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></li>`).join('')}</ul>`:'<p class="mut">No paints yet. Use Add paints to find the tubes you own.</p>')+
  `<p class="tip">Swatch colours are estimates from each paint's name and pigments, so brands and batches will differ a little. For closer matches, paint a dab of each colour, photograph it in daylight, then use Edit and Pick colour from a photo.</p>`}
-$('#invList').addEventListener('click',e=>{const b=e.target.closest('[data-act=edit]');if(b)paintSheet(inv().find(p=>p.id===b.dataset.id))});
+$('#invList').addEventListener('click',e=>{const b=e.target.closest('[data-act=edit]');if(b)return paintSheet(inv().find(p=>p.id===b.dataset.id));
+ const r=e.target.closest('[data-act=rm]');if(r)removePaint(inv().find(p=>p.id===r.dataset.id))});
+function removePaint(p){if(!p)return;const old=[...inv()];setInv(old.filter(x=>x.id!==p.id));toast(p.name+' removed',()=>setInv(old))}
 $('#pback').onclick=goBack;$('#lback').onclick=goBack;
 $('#addPaint').onclick=()=>catalogueSheet();
 function catalogueSheet(){let q='',brand='All',range='All',limit=60;
@@ -651,7 +654,7 @@ function paintSheet(paint){const isNew=!paint;const p=paint?{...paint}:{id:'c'+r
  <div class="acts">${isNew?'':'<button class="btn danger" data-act="del">Remove</button>'}<span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="save">Save</button></div>`,
  (act,b)=>{if(act==='ts'){ts=+b.dataset.v;$('#ps').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))}
   if(act==='save'){const name=$('#pn').value.trim();if(!name){$('#pn').focus();return toast('Give the paint a name.')}const np={id:p.id,name:name.slice(0,60),hex:hx($('#ph').value),ts,src:p.src||''};const l=inv();const i=l.findIndex(x=>x.id===p.id);if(i>=0)l[i]=np;else l.push(np);setInv([...l]);closeSheet()}
-  if(act==='del'){const l=inv();const i=l.findIndex(x=>x.id===p.id);const old=[...l];l.splice(i,1);setInv([...l]);closeSheet();toast(p.name+' removed',()=>setInv(old))}});
+  if(act==='del'){closeSheet();removePaint(p)}});
  const pc=$('#pc'),ph=$('#ph');pc.oninput=()=>ph.value=pc.value;ph.oninput=()=>{if(/^#[0-9a-f]{6}$/i.test(ph.value))pc.value=ph.value.toLowerCase()};
  $('#pf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);try{const c=scaleTo(await loadImg(u),900);const cv=$('#pcv');cv.width=c.width;cv.height=c.height;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0);cv.hidden=false;
   cv.onpointerdown=ev=>{const r=cv.getBoundingClientRect();const ix=(ev.clientX-r.left)*cv.width/r.width,iy=(ev.clientY-r.top)*cv.height/r.height;const rgb=avg({w:cv.width,h:cv.height,data:x.getImageData(0,0,cv.width,cv.height)},ix,iy,6);const h=H.rgbHex(rgb);pc.value=h;ph.value=h;x.drawImage(c,0,0);x.lineWidth=3;x.strokeStyle='#fff';x.beginPath();x.arc(ix,iy,9,0,7);x.stroke()}}catch(_){toast('That photo could not be opened.')}URL.revokeObjectURL(u)}}
