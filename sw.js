@@ -1,5 +1,6 @@
 /* Paint Picker service worker: lets the app open without a connection.
-   Change VERSION whenever you publish a new index.html, so devices fetch the new files. */
+   Pages come from the network first, so a new index.html arrives without changing anything here.
+   Change VERSION only if the icons or the manifest change, so devices fetch the new files. */
 const VERSION = 'paint-picker-v1';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 

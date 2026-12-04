@@ -111,7 +111,7 @@ h1,h2,h3{font-weight:500;letter-spacing:-.01em;line-height:1.15;margin:0}
  .pv{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,48%);grid-template-areas:"bar" "stage" "panel"}
  .panel{border-left:0;border-top:1px solid var(--line)}
 }
-@media (max-width:520px){.pbar .seg button{padding:0 8px;font-size:14px}.pbar .bl{display:none}.pbar .back{font-size:24px}.pbar .fitb{display:none}.pname{font-size:16px}}
+@media (max-width:520px){.pbar{gap:2px;padding:6px 4px}.pbar .seg button{padding:0 7px;font-size:13px}.pbar .bl{display:none}.pbar .back{font-size:24px;padding:0 6px}.pbar .fitb{padding:0 6px;font-size:14px}.pbar #popts{padding:0 6px}.pname{font-size:16px}}
 </style>
 <div id="proj" class="view pv" hidden>
   <header class="pbar">
@@ -529,7 +529,7 @@ let solving=false,queued=false;
 const curKey=()=>{const p=proj();return S.sample&&p?H.rgbHex(S.sample.rgb)+'|'+payload(p).map(x=>x.id+x.hex+x.ts).join():''};
 function requestSolve(){const p=proj();if(!S.sample||!p)return;if(solving){queued=true;return}
  solving=true;const rgb=S.sample.rgb.slice(),key=curKey();
- ask({type:'solve',paints:payload(p),rgb}).then(res=>{solving=false;S.res=res;S.resKey=key;if(S.view==='proj'&&S.tab==='mix')renderMix();if(queued){queued=false;requestSolve()}})}
+ ask({type:'solve',paints:payload(p),rgb}).then(res=>{solving=false;if(key===curKey()){S.res=res;S.resKey=key;if(S.view==='proj'&&S.tab==='mix')renderMix()}queued=false;if(S.sample&&S.resKey!==curKey())requestSolve()})}
 function solveGuess(){const p=proj();const pk=payload(p).filter(x=>S.guess.has(x.id));if(!pk.length||!S.sample){S.guessRes=null;return}const key=curKey()+[...S.guess].join();
  ask({type:'solve',paints:pk,rgb:S.sample.rgb.slice()}).then(res=>{if(curKey()+[...S.guess].join()!==key)return;S.guessRes=res;if(S.tab==='mix')renderMix()})}
 
@@ -800,17 +800,26 @@ let raf=0;
 function sampleAt(pt){if(!cur.src)return;const ix=(pt.x-V.x)/V.s,iy=(pt.y-V.y)/V.s;if(ix<0||iy<0||ix>=cur.src.w||iy>=cur.src.h){hideLoupe();return}
  S.sample={x:ix/cur.src.w,y:iy/cur.src.h,rgb:avg(cur.src,ix,iy,spotR())};S.sug=null;if(S.revealed||S.guessRes){S.revealed=false;S.guessRes=null}$('#hint').hidden=true;showLoupe(pt,ix,iy);
  if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw();S.tab='mix';renderPanel()});requestSolve()}
-const ptrs=new Map();let pinch=null,dragging=false;
+const ptrs=new Map();let pinch=null,dragging=false,pendPt=null,pendTimer=0,before=null;
 const ppt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+/* A finger only starts reading colours once it is clearly a one-finger touch: after a short pause, a small movement, or a lift.
+   If a second finger arrives, the gesture is a pinch: any reading it started is undone and the previous spot is restored. */
+function beginSample(pt){clearTimeout(pendTimer);pendPt=null;dragging=true;if(S.practice)S.guess=new Set();sampleAt(pt)}
+function cancelPending(){clearTimeout(pendTimer);pendPt=null}
+function restoreBefore(){if(!before)return;if(raf){cancelAnimationFrame(raf);raf=0}Object.assign(S,before);S.guess=new Set(before.guess);before=null;if(!S.sample)$('#hint').hidden=false;draw();renderPanel();if(S.sample&&S.resKey!==curKey())requestSolve()}
 cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,ppt(e));
- if(ptrs.size===2){dragging=false;hideLoupe();const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,m:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v:{...V}}}
- else if(ptrs.size===1){dragging=true;if(S.practice)S.guess=new Set();sampleAt(ppt(e))}});
-cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,ppt(e));
+ if(ptrs.size===1){before={sample:S.sample,res:S.res,resKey:S.resKey,sug:S.sug,revealed:S.revealed,guessRes:S.guessRes,guess:new Set(S.guess),tab:S.tab};
+  if(e.pointerType==='touch'){pendPt=ppt(e);pendTimer=setTimeout(()=>{if(pendPt&&ptrs.size===1)beginSample(pendPt)},140)}else beginSample(ppt(e))}
+ else if(ptrs.size===2){const wasSampling=dragging;cancelPending();dragging=false;hideLoupe();if(wasSampling)restoreBefore();before=null;
+  const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,m:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v:{...V}}}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const pt=ppt(e);ptrs.set(e.pointerId,pt);
  if(pinch&&ptrs.size>=2){const[a,b]=[...ptrs.values()];const f=fitS(),s=clamp(pinch.v.s*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,f*.5,f*20),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
   const ix=(pinch.m.x-pinch.v.x)/pinch.v.s,iy=(pinch.m.y-pinch.v.y)/pinch.v.s;V.s=s;V.x=m.x-ix*s;V.y=m.y-iy*s;V.fitted=false;draw()}
- else if(dragging)sampleAt(ppt(e))});
-const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size&&dragging){dragging=false;hideLoupe()}};
-cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ else if(pendPt&&ptrs.size===1){if(Math.hypot(pt.x-pendPt.x,pt.y-pendPt.y)>10)beginSample(pt)}
+ else if(dragging)sampleAt(pt)});
+const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;
+ if(!ptrs.size){if(pendPt){const pt=pendPt;beginSample(pt)}if(dragging){dragging=false;hideLoupe()}before=null}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{if(pendPt)cancelPending();up(e)});
 cv.addEventListener('wheel',e=>{if(!cur.src)return;e.preventDefault();const pt=ppt(e),f=fitS(),s=clamp(V.s*Math.exp(-e.deltaY*0.0015),f*.5,f*20);const ix=(pt.x-V.x)/V.s,iy=(pt.y-V.y)/V.s;V.s=s;V.x=pt.x-ix*s;V.y=pt.y-iy*s;V.fitted=false;draw()},{passive:false});
 
 /* ---------- start-up ---------- */
