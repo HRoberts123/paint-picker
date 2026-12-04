@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paint Picker</title>
+<meta name="theme-color" content="#0e5a4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Paint Picker">
+<meta name="description" content="Paint mixes from a reference photo, using the acrylics you own.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE calm studio tool for someone learning to mix acrylics: white, quiet, exact
+   IDEA a manufacturer's printed colour chart: flat square swatches, hairline rules, small clear labels
+   PICTURE the reference photo, large, read through a loupe, with a flat split swatch (photo | your mix) beside it
+   COLOUR white ground, near-black ink, Phthalo Green as the one accent, light neutral grey around the photo
+   TYPE Roboto 400, 500 and 700
+   LAYOUT iPad landscape: photo left, panel right. Portrait and phone: photo on top, panel below */
+:root{--bg:#ffffff;--ink:#1b1d1c;--mut:#5b615e;--line:#e1e4e2;--soft:#f4f6f5;--tint:#e5efec;--acc:#0e5a4a;--acc2:#0a4539;--stage:#e6e6e3;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3{font-weight:500;letter-spacing:-.01em;line-height:1.15;margin:0}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;color:var(--ink)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.ghost{border-color:transparent;background:none;color:var(--acc);padding:0 10px}
+.btn.danger{color:#b3261e}
+.btn:disabled{opacity:.45}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mut{color:var(--mut)}
+.sw{display:inline-block;width:28px;height:28px;border-radius:4px;flex:none;background:var(--c);box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none;background:#fff}
+.seg button{min-height:44px;padding:0 12px;border:0;background:transparent;font-weight:500;cursor:pointer;color:var(--mut)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--tint);color:var(--acc)}
+.view{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+.view[hidden]{display:none}
+.scroll{min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.small{font-size:14px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:28px max(16px,5vw) 18px}
+.top h1{font-size:clamp(32px,5vw,40px)}
+.top p{margin:6px 0 0;max-width:62ch;color:var(--mut)}
+.top .ttl{flex:1 1 320px}
+.shelf{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px max(16px,5vw);border-block:1px solid var(--line)}
+.shelf b{font-weight:500}
+.chart{display:flex;flex-wrap:wrap;gap:3px;flex:1 1 220px}
+.chart .sw{width:22px;height:22px;border-radius:3px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:16px;padding:16px max(16px,5vw) 40px}
+.card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.card .open{display:flex;flex-direction:column;border:0;background:none;padding:0;text-align:left;cursor:pointer;color:inherit}
+.card .ph{aspect-ratio:4/3;width:100%;object-fit:cover;display:block;background:var(--stage)}
+.card .meta{padding:10px 12px 4px;display:block}
+.card .meta b{display:block;font-weight:500;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .meta small{color:var(--mut);font-size:13px}
+.card .cf{display:flex;justify-content:flex-end;padding:0 4px 4px}
+.card .cf .btn{min-height:40px;font-size:14px;color:var(--mut)}
+.card.new .ph{display:grid;place-items:center;background:var(--soft);color:var(--acc);font-size:44px;font-weight:300;border-bottom:1px solid var(--line)}
+.card.busy{opacity:.6}
+@media (max-width:600px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card .meta b{font-size:15px}}
+</style>
+<div id="home" class="view">
+  <div class="scroll" style="flex:1">
+    <div class="top">
+      <div class="ttl">
+        <h1>Paint Picker</h1>
+        <p>Each project keeps its own reference photo, the paints you will use and the mixes you save. Open one and drag across the photo to read any spot.</p>
+      </div>
+      <button class="btn" id="toBackup">Backup</button><button class="btn pri" id="toLearn">Learn to mix</button>
+    </div>
+    <div class="shelf">
+      <b>My paints</b>
+      <div class="chart" id="shelf"></div>
+      <button class="btn" id="toPaints">Edit my paints</button>
+    </div>
+    <div style="padding:14px max(16px,5vw) 0"><p class="small" id="status" style="margin:0">Opening your saved projects…</p></div>
+    <div class="cards" id="cards"></div>
+  </div>
+</div>
+
+<style>
+.pv{display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"bar bar" "stage panel"}
+.pv[hidden]{display:none}
+.pbar{grid-area:bar;display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.pbar .back{border:0;background:none;padding:0 8px;min-height:44px;font-weight:500;cursor:pointer;color:var(--acc);flex:none}
+.pname{flex:1;min-width:0;border:0;background:none;text-align:left;font-weight:500;font-size:18px;min-height:44px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px}
+.stage{grid-area:stage;position:relative;background:var(--stage);overflow:hidden}
+.stage canvas.main{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
+.loupe{position:absolute;width:132px;height:132px;border-radius:50%;border:3px solid #fff;box-shadow:0 6px 22px rgba(0,0,0,.35);pointer-events:none;transform:translate(-50%,-50%);background:var(--stage)}
+.loupe[hidden]{display:none}
+.hint{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);background:#fff;color:var(--ink);font-size:14px;padding:7px 11px;border-radius:8px;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.hint[hidden]{display:none}
+.panel{grid-area:panel;display:flex;flex-direction:column;border-left:1px solid var(--line);background:#fff;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--line);flex:none}
+.tabs button{flex:1;min-height:46px;border:0;background:none;font-weight:500;cursor:pointer;color:var(--mut);border-bottom:2px solid transparent;padding:0 6px}
+.tabs button[aria-selected=true]{color:var(--acc);border-bottom-color:var(--acc)}
+.pbody{flex:1;padding:16px 16px 28px}
+@media (max-width:899px),(orientation:portrait) and (max-width:1100px){
+ .pv{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,48%);grid-template-areas:"bar" "stage" "panel"}
+ .panel{border-left:0;border-top:1px solid var(--line)}
+}
+@media (max-width:520px){.pbar .seg button{padding:0 8px;font-size:14px}.pbar .bl{display:none}.pbar .back{font-size:24px}.pbar .fitb{display:none}.pname{font-size:16px}}
+</style>
+<div id="proj" class="view pv" hidden>
+  <header class="pbar">
+    <button class="back" id="back" aria-label="Back to projects">‹<span class="bl"> Projects</span></button>
+    <button class="pname" id="pname" aria-label="Rename or delete project">Project</button>
+    <div class="seg" id="vseg" role="group" aria-label="Photo view">
+      <button data-vm="photo" aria-pressed="true">Photo</button><button data-vm="values" aria-pressed="false">Values</button><button data-vm="map" aria-pressed="false">Map</button>
+    </div>
+    <button class="btn ghost fitb" id="fit">Fit</button>
+    <button class="btn ghost" id="popts" aria-label="Project options" style="font-size:22px;padding:0 10px">⋯</button>
+  </header>
+  <div class="stage" id="stage">
+    <canvas class="main" id="cv" aria-label="Reference photo. Touch and drag to read a colour."></canvas>
+    <canvas class="loupe" id="loupe" hidden></canvas>
+    <div class="hint" id="hint">Touch and drag on the photo. Pinch to zoom.</div>
+  </div>
+  <aside class="panel">
+    <nav class="tabs" id="tabs" role="tablist">
+      <button role="tab" data-tab="mix" aria-selected="true">Mix</button>
+      <button role="tab" data-tab="pal" aria-selected="false">Palette</button>
+      <button role="tab" data-tab="saved" aria-selected="false">Saved</button>
+      <button role="tab" data-tab="pp" aria-selected="false">Paints</button>
+    </nav>
+    <div class="pbody scroll" id="pbody"></div>
+  </aside>
+</div>
+
+<style>
+.cmp{display:flex;gap:16px;align-items:flex-start}
+.split{width:112px;height:84px;border-radius:8px;flex:none;background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.lbls{display:flex;width:112px;font-size:12px;color:var(--mut);margin-top:4px}
+.lbls span{flex:1}.lbls span+span{text-align:right}
+.read{flex:1;display:grid;gap:8px}
+.rrow{display:grid;grid-template-columns:4.4em minmax(0,1fr);align-items:center;column-gap:8px;font-size:14px}
+.rrow b{font-weight:500}
+.rrow .k{color:var(--mut)}
+.meter{position:relative;height:10px;border-radius:3px;margin-top:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+.meter i{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;background:var(--ink);border-radius:2px}
+.mq{margin:14px 0 0;font-size:16px}
+.mq small{color:var(--mut);font-size:13px}
+.recw{margin-top:14px}
+.recw.stale{opacity:.5}
+.recw h3,.blk h3{font-size:18px;margin-bottom:4px}
+.ratio{margin:0 0 10px;font-weight:500}
+.rec{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.rec li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:10px;row-gap:4px;align-items:center}
+.rec .nm small{display:block;font-size:12px;color:var(--mut)}
+.rec .pt{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rec .bar{grid-column:2/4;height:5px;border-radius:3px;background:var(--soft);overflow:hidden}
+.rec .bar i{display:block;height:100%}
+.rec .tiny{grid-column:2/4;font-size:13px;color:var(--mut)}
+.rec .ok{color:var(--acc);font-weight:700}
+.alt{font-size:14px;color:var(--mut);margin:12px 0 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.acts .sp{flex:1}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.row .lab{font-size:14px;color:var(--mut)}
+.tip{font-size:13px;color:var(--mut);margin:18px 0 0;max-width:62ch}
+.warn{background:var(--soft);border-radius:8px;padding:10px 12px;margin:14px 0 0}
+.empty p{margin:0 0 8px}
+.tgl{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;margin:0 0 14px;border:1px solid var(--line);border-radius:8px;min-height:48px;cursor:pointer}
+.tgl input{width:22px;height:22px;accent-color:var(--acc);flex:none}
+.tgl span small{display:block;color:var(--mut);font-size:13px}
+.picks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.picks button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 10px 0 6px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:14px}
+.picks button .sw{width:22px;height:22px}
+.picks button[aria-pressed=true]{border-color:var(--acc);background:var(--tint);color:var(--acc)}
+.guess{background:var(--soft);border-radius:8px;padding:10px 12px;margin-top:14px;display:flex;gap:12px;align-items:center}
+.guess .split{width:64px;height:44px}
+.sug{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
+.sug li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.sug li span.t{flex:1 1 160px;font-size:14px}
+.pal{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.pal>li{border:1px solid var(--line);border-radius:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 8px 6px 6px}
+.pal>li.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.pal .pr{flex:1;display:flex;align-items:center;gap:10px;border:0;background:none;text-align:left;padding:4px;cursor:pointer;min-height:52px}
+.split2{width:52px;height:38px;border-radius:5px;flex:none;background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.pal .pt2{display:flex;flex-direction:column;min-width:0}
+.pal .pt2 b{font-weight:500}
+.pal .pt2 small{font-size:13px;color:var(--mut)}
+.pal .det{flex-basis:100%;padding:4px 6px 8px}
+.num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:500;flex:none}
+.plist{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:2px}
+.chk{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.chk input{width:22px;height:22px;accent-color:var(--acc);flex:none}
+.chk small{display:block;color:var(--mut);font-size:12px}
+</style>
+
+<style>
+.ptop{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px max(16px,5vw);border-bottom:1px solid var(--line)}
+.ptop h1{font-size:clamp(26px,4.4vw,34px);flex:1}
+.pmain{padding:16px max(16px,5vw) 48px;max-width:820px;width:100%}
+.inv{list-style:none;margin:0;padding:0}
+.inv li{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.inv .sw.big{width:44px;height:44px;border-radius:5px}
+.inv .nm{flex:1;display:flex;flex-direction:column}
+.inv .nm b{font-weight:500}
+.inv .nm small{color:var(--mut);font-size:13px}
+.note{background:var(--soft);border-radius:8px;padding:10px 12px;margin:0 0 12px;font-size:15px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.chips button{min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:19px;background:#fff;cursor:pointer;font-size:14px;color:var(--mut)}
+.chips button[aria-pressed=true]{border-color:var(--acc);background:var(--tint);color:var(--acc)}
+.sheet{position:fixed;inset:0;background:rgba(20,24,22,.35);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet[hidden]{display:none}
+.sheet .box{background:#fff;width:min(600px,100%);max-height:90%;overflow:auto;border-radius:14px 14px 0 0;padding:20px 18px 24px}
+.sheet h2{font-size:24px;margin-bottom:12px}
+@media (min-width:700px){.sheet{align-items:center}.sheet .box{border-radius:14px}}
+.fld{display:flex;flex-direction:column;gap:6px;margin:0 0 16px;font-weight:500}
+.fld small{font-weight:400;color:var(--mut);font-size:13px}
+.fld input:not([type=color]):not([type=file]),.sel{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:#fff;font-size:16px;font-weight:400}
+.crow{display:flex;gap:10px;align-items:center}
+.crow input[type=color]{width:64px;height:44px;border:1px solid var(--line);border-radius:8px;padding:2px;background:#fff}
+.crow input:not([type=color]){width:9em}
+.pcv{max-width:100%;border-radius:8px;touch-action:none;cursor:crosshair;margin-top:6px}
+.pcv[hidden]{display:none}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 14px;border-radius:8px;display:flex;gap:12px;align-items:center;z-index:30;max-width:calc(100% - 32px);font-size:15px}
+.toast[hidden]{display:none}
+.toast button{background:none;border:0;color:#9fd8c8;font-weight:500;min-height:36px;cursor:pointer}
+</style>
+<div id="paintsV" class="view" hidden>
+  <div class="ptop">
+    <button class="btn ghost" id="pback">‹ Back</button>
+    <h1>My paints</h1>
+    <button class="btn pri" id="addPaint">Add paints</button>
+  </div>
+  <div class="scroll" style="flex:1"><div class="pmain" id="invList"></div></div>
+</div>
+
+<style>
+.lmain{padding:8px max(16px,5vw) 64px;max-width:900px;width:100%}
+.lmain p,.lmain li{max-width:66ch}
+.props{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 8px}
+.props a{display:block;border:1px solid var(--line);border-radius:10px;padding:14px;color:inherit;text-decoration:none}
+.props a b{display:block;font-weight:500;font-size:18px;color:var(--acc);margin-bottom:4px}
+.props a span{font-size:14px;color:var(--mut)}
+@media (max-width:640px){.props{grid-template-columns:1fr}}
+.lsec{padding:30px 0 8px;border-top:1px solid var(--line);margin-top:26px}
+.lsec h2{font-size:28px;margin-bottom:8px}
+.lsec h3{font-size:18px;margin:22px 0 6px}
+.lsec ol,.lsec ul{padding-left:1.2em}
+.lsec li{margin:0 0 8px}
+.demo{border:1px solid var(--line);border-radius:10px;padding:16px;margin:16px 0}
+.demo .dh{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.demo .dh b{font-weight:500;flex:1 1 200px}
+.sel{min-width:0;max-width:100%}
+.wheel{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:20px;align-items:center}
+.wheel svg{width:100%;height:auto;display:block}
+.wheel svg text{font:500 12px Roboto,sans-serif;fill:var(--mut)}
+@media (max-width:640px){.wheel{grid-template-columns:1fr}}
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px}
+.strip>div>div{height:46px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+.strip span{display:block;font-size:12px;color:var(--mut);text-align:center;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slab{font-size:13px;color:var(--mut);margin:12px 0 4px}
+.vscale{position:relative;margin-top:8px}
+.vscale .chipsrow{position:relative;height:var(--h)}
+.vscale .chipsrow .sw{position:absolute;width:20px;height:20px;margin-left:-10px;border-radius:3px}
+.vscale .grey{display:grid;grid-template-columns:repeat(11,1fr);height:14px;border-radius:3px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+.vscale .nums{display:grid;grid-template-columns:repeat(11,1fr);font-size:12px;color:var(--mut);text-align:center}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps li{counter-increment:s;position:relative;padding-left:40px;margin-bottom:12px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--tint);color:var(--acc);font-weight:500;display:grid;place-items:center;font-size:14px}
+</style>
+<div id="learnV" class="view" hidden>
+  <div class="ptop">
+    <button class="btn ghost" id="lback">‹ Back</button>
+    <h1>Learning to mix</h1>
+  </div>
+  <div class="scroll" style="flex:1" id="lscroll"><div class="lmain">
+    <p style="margin-top:18px">Every colour can be described by three properties. Mixing becomes predictable when you judge them one at a time instead of all at once. The demonstrations below use the paints in your list, so they show how your own tubes behave.</p>
+    <nav class="props">
+      <a href="#hue"><b>Hue</b><span>The colour family: red, orange, yellow, green, blue, violet, or a step between.</span></a>
+      <a href="#value"><b>Value</b><span>How light or dark it is, from 0 (black) to 10 (white).</span></a>
+      <a href="#chroma"><b>Chroma</b><span>How vivid or greyed it is. Also called saturation or intensity.</span></a>
+    </nav>
+
+    <section class="lsec" id="hue">
+      <h2>Hue: the colour family</h2>
+      <p>Hue is the first decision: choose a starting paint from the same family as the colour you want.</p>
+      <ol>
+        <li><b>Every paint leans one way.</b> Ultramarine is a blue that leans towards violet; Phthalo Blue leans towards green. Lemon Yellow leans towards green; Cadmium Yellow Medium leans towards orange.</li>
+        <li><b>A mix lands between its paints on the wheel.</b> The cleanest mixes come from paints that lean towards each other. Phthalo Blue with Lemon Yellow gives a bright green; Ultramarine with Cadmium Yellow Medium gives a duller, olive green, because each leans away from green.</li>
+        <li><b>To shift a hue, add its neighbour, not its opposite.</b> A touch of red moves a blue towards violet; a touch of red moves a yellow towards orange. The opposite colour does something else: it dulls (see Chroma).</li>
+      </ol>
+      <div class="demo"><div class="dh"><b>Your paints by hue</b></div>
+        <div class="wheel"><svg id="wheel" viewBox="0 0 360 360" role="img" aria-label="Your paints arranged on a colour wheel"></svg>
+        <p class="small" id="wcap">Paints sit around the wheel by hue. The closer to the centre, the greyer the paint; near the edge, the more vivid. Tap a swatch to see its name.</p></div>
+      </div>
+      <div class="demo"><div class="dh"><b>Mix two of your paints</b><select class="sel" id="la" aria-label="First paint"></select><select class="sel" id="lb" aria-label="Second paint"></select></div>
+        <div class="strip" id="lmix"></div>
+        <p class="small" id="lmixcap" style="margin-bottom:0"></p>
+      </div>
+    </section>
+
+    <section class="lsec" id="value">
+      <h2>Value: light and dark</h2>
+      <p>Value is how light or dark a colour is. Many painters treat it as the most important of the three: when the values are right, a painting reads convincingly even if the hues are not exact.</p>
+      <ol>
+        <li><b>Tube paints start at very different values.</b> Yellows are naturally light; violets, deep blues and earth browns are dark. A light blue needs white; a dark yellow cannot come from yellow alone.</li>
+        <li><b>White lightens, but also cools and chalks.</b> Adding white raises value and lowers chroma, and many colours turn cooler. To keep a light colour warm or vivid, lighten with a lighter paint of a similar hue as well, for example orange or yellow into a red.</li>
+        <li><b>Black darkens, but also dulls and shifts hue.</b> Black added to yellow turns it olive green. Darken instead with a darker paint of a similar hue, a touch of the complement, or a dark earth such as Burnt Umber.</li>
+        <li><b>Squint to judge value.</b> Detail and colour fade and the pattern of light and dark remains. In a project, the Values view shows the photo simplified into five values.</li>
+      </ol>
+      <div class="demo"><div class="dh"><b>Your paints by value</b></div><div class="vscale" id="vscale"></div></div>
+      <div class="demo"><div class="dh"><b>Lighten and darken a paint</b><select class="sel" id="lv" aria-label="Paint to lighten and darken"></select></div><div id="ladders"></div></div>
+    </section>
+
+    <section class="lsec" id="chroma">
+      <h2>Chroma: vivid or muted</h2>
+      <p>Chroma is how intense or grey a colour is. Most colours in real scenes are far less vivid than paint straight from the tube, which is why unmixed paint often looks garish next to them.</p>
+      <ol>
+        <li><b>To mute a colour, add a little of its complement,</b> the colour opposite on the wheel. A touch of green dulls a red; a touch of blue dulls an orange. In balanced amounts, complements approach a neutral grey or brown.</li>
+        <li><b>Other ways to mute:</b> add a grey of the same value, or an earth colour such as Raw Umber. White and black also lower chroma, but change value at the same time.</li>
+        <li><b>To keep chroma high,</b> mix as few paints as you can and choose paints that lean towards each other. Each extra paint tends to dull the mix.</li>
+      </ol>
+      <div class="demo"><div class="dh"><b>Mute a paint with its complement</b><select class="sel" id="lc" aria-label="Paint to mute"></select></div>
+        <div class="strip" id="lchroma"></div><p class="small" id="lchromacap" style="margin-bottom:0"></p></div>
+    </section>
+
+    <section class="lsec" id="routine">
+      <h2>Reading a colour before you mix</h2>
+      <ol class="steps">
+        <li><b>Hue.</b> Which family is it? Start from the paint closest to it.</li>
+        <li><b>Value.</b> Is it lighter or darker than that paint? Get the value right next; it matters most.</li>
+        <li><b>Chroma.</b> Is it more vivid or duller than your mix? Mute with the complement or an earth; for more vividness, start again with fewer, cleaner paints.</li>
+        <li><b>Compare and adjust one thing at a time.</b> Put a dab of the mix beside the reference and change only one property per adjustment.</li>
+      </ol>
+      <p>To practise with your own photos, open a project and switch on <b>Practice</b> in the Mix tab. For each spot you touch, the app shows its hue, value and chroma and asks which of your paints you would use before it shows its own mix, so you can compare your thinking with the result.</p>
+    </section>
+  </div></div>
+</div>
+
+<div class="sheet" id="sheet" hidden><div class="box" role="dialog" aria-modal="true" id="sheetBox"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+function CORE(){
+/* Mixing engine. Spectral reflectance reconstruction and CIE data from spectral.js 3.0.0
+   (c) Ronald van Wijnen, MIT licence. Single-constant Kubelka-Munk mixing; parts are linear. */
+const SB={W:[1.0012,1.0012,1.0012,1.0012,1.0012,1.0011,1.0011,1.001,1.0009,1.0007,1.0005,1.0003,1.0001,0.99995,0.99982,0.99974,0.99971,0.99973,0.9998,0.9999,1,1.0001,1.0003,1.0004,1.0004,1.0005,1.0005,1.0005,1.0005,1.0005,1.0005,1.0005,1.0005,1.0005,1.0005,1.0005,1.0005,1.0005],C:[0.97059,0.97059,0.97063,0.97079,0.97137,0.97316,0.97674,0.98159,0.98628,0.98995,0.99249,0.99415,0.99518,0.99576,0.99591,0.99561,0.9946,0.99222,0.98624,0.96794,0.89129,0.5362,0.15411,0.057458,0.031535,0.022263,0.018202,0.016299,0.015366,0.014911,0.014695,0.014596,0.014547,0.014523,0.014512,0.014507,0.014504,0.014504],M:[0.99067,0.99067,0.99066,0.99062,0.99045,0.98987,0.98829,0.98429,0.97393,0.94182,0.81739,0.43247,0.13845,0.053735,0.029217,0.021314,0.020135,0.024132,0.037224,0.076051,0.20538,0.54127,0.81584,0.91282,0.94634,0.95993,0.96626,0.96933,0.97085,0.97161,0.97196,0.97213,0.97221,0.97225,0.97227,0.97228,0.97228,0.97228],Y:[0.021052,0.021056,0.021075,0.021165,0.021503,0.022674,0.025824,0.033488,0.051907,0.10075,0.23913,0.5348,0.79781,0.91145,0.9538,0.97124,0.9793,0.98338,0.98546,0.98644,0.98674,0.98662,0.98628,0.98586,0.98547,0.98518,0.98497,0.98485,0.98478,0.98474,0.98472,0.98471,0.98471,0.9847,0.9847,0.9847,0.9847,0.9847],R:[0.031561,0.031552,0.031515,0.031332,0.030673,0.028648,0.024645,0.019296,0.014207,0.010294,0.0076191,0.005898,0.0048233,0.0042299,0.0040599,0.0043534,0.0053434,0.0076917,0.013597,0.031698,0.10786,0.46381,0.84706,0.94319,0.96886,0.97803,0.98204,0.98392,0.98485,0.98529,0.98551,0.98561,0.98565,0.98568,0.98569,0.98569,0.9857,0.9857],G:[0.0095561,0.0095582,0.0095673,0.0096129,0.0097837,0.010379,0.012003,0.016098,0.026706,0.059556,0.18604,0.57058,0.86147,0.94588,0.97047,0.97841,0.97959,0.97553,0.96229,0.92312,0.79343,0.45927,0.18557,0.088177,0.054363,0.040629,0.034222,0.031119,0.029571,0.028811,0.028449,0.028282,0.028199,0.028158,0.02814,0.028131,0.028127,0.028126],B:[0.9794,0.9794,0.97938,0.97929,0.97896,0.97781,0.97472,0.9672,0.94908,0.90085,0.76315,0.46592,0.20126,0.087752,0.045718,0.028471,0.020527,0.01653,0.014514,0.0136,0.01336,0.013549,0.013959,0.014443,0.014885,0.015225,0.015459,0.015602,0.015682,0.015725,0.015746,0.015756,0.015761,0.015763,0.015764,0.015765,0.015765,0.015765]};
+const SCMF=[[6.4692e-05,0.00021941,0.0011206,0.0037666,0.011881,0.023286,0.034559,0.037224,0.032418,0.021233,0.010491,0.0032958,0.00050704,0.00094867,0.0062737,0.016865,0.02869,0.042675,0.056255,0.06947,0.083053,0.086126,0.090466,0.085004,0.070907,0.050629,0.035474,0.021468,0.012516,0.0068046,0.0034646,0.0014976,0.0007697,0.00040737,0.00016901,9.5225e-05,4.9031e-05,1.9996e-05],[1.8443e-06,6.2053e-06,3.101e-05,0.00010475,0.00035364,0.00095147,0.0022823,0.0042073,0.0066888,0.0098884,0.015249,0.021418,0.033423,0.05131,0.070402,0.087839,0.094249,0.097957,0.094152,0.086781,0.078857,0.063527,0.053741,0.042646,0.031617,0.020885,0.01386,0.0081026,0.0046301,0.0024914,0.0012593,0.00054165,0.00027795,0.00014711,6.1033e-05,3.4387e-05,1.7706e-05,7.221e-06],[0.00030502,0.0010368,0.0053131,0.017954,0.057078,0.11365,0.17336,0.19621,0.18608,0.13995,0.089175,0.047896,0.028146,0.016138,0.0077591,0.0042961,0.0020055,0.00086147,0.00036904,0.00019143,0.00014956,9.2311e-05,6.8135e-05,2.8826e-05,1.5767e-05,3.9406e-06,1.584e-06,0,0,0,0,0,0,0,0,0,0,0]];
+
+const N=38,EPS=2.220446049250313e-16;
+const unc=x=>x>0.04045?((x+0.055)/1.055)**2.4:x/12.92;
+const cmp=x=>x>0.0031308?1.055*x**(1/2.4)-0.055:x*12.92;
+const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const rgbHex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+function linR(l){const w=Math.min(l[0],l[1],l[2]);const a=[l[0]-w,l[1]-w,l[2]-w];
+ const c=Math.min(a[1],a[2]),m=Math.min(a[0],a[2]),y=Math.min(a[0],a[1]),r=Math.max(0,Math.min(a[0]-a[2],a[0]-a[1])),g=Math.max(0,Math.min(a[1]-a[2],a[1]-a[0])),b=Math.max(0,Math.min(a[2]-a[1],a[2]-a[0]));
+ const R=new Float64Array(N);for(let i=0;i<N;i++)R[i]=Math.max(EPS,w*SB.W[i]+c*SB.C[i]+m*SB.M[i]+y*SB.Y[i]+r*SB.R[i]+g*SB.G[i]+b*SB.B[i]);return R}
+function xyzLab(X,Y,Z){const l=Math.cbrt(0.819022437996703*X+0.3619062600528904*Y-0.1288737815209879*Z),m=Math.cbrt(0.0329836539323885*X+0.9292868615863434*Y+0.0361446663506424*Z),s=Math.cbrt(0.0481771893596242*X+0.2642395317527308*Y+0.6335478284694309*Z);
+ return[0.210454268309314*l+0.7936177747023054*m-0.0040720430116193*s,1.9779985324311684*l-2.4285922420485799*m+0.450593709617411*s,0.0259040424655478*l+0.7827717124575296*m-0.8086757549230774*s]}
+function linXYZ(r,g,b){return[0.41239079926595934*r+0.357584339383878*g+0.1804807884018343*b,0.21263900587151027*r+0.715168678767756*g+0.07219231536073371*b,0.01933081871559182*r+0.11919477979462598*g+0.9505321522496607*b]}
+function rgbLab(c){const l=c.map(v=>unc(v/255));const x=linXYZ(l[0],l[1],l[2]);return xyzLab(x[0],x[1],x[2])}
+function labRgb(L){const l=(L[0]+0.3963377773761749*L[1]+0.2158037573099136*L[2])**3,m=(L[0]-0.1055613458156586*L[1]-0.0638541728258133*L[2])**3,s=(L[0]-0.0894841775298119*L[1]-1.2914855480194092*L[2])**3;
+ const X=1.2268798758459243*l-0.5578149944602171*m+0.2813910456659647*s,Y=-0.0405757452148008*l+1.112286803280317*m-0.0717110580655164*s,Z=-0.0763729366746601*l-0.4214933324022432*m+1.5869240198367816*s;
+ return[3.2409699419045226*X-1.537383177570094*Y-0.4986107602930034*Z,-0.9692436362808796*X+1.8759675015077202*Y+0.04155505740717559*Z,0.05563007969699366*X-0.20397695888897652*Y+1.0569715142428786*Z].map(v=>cmp(Math.max(0,Math.min(1,v)))*255)}
+function value(c){const l=c.map(v=>unc(v/255));const Y=0.2126*l[0]+0.7152*l[1]+0.0722*l[2];const f=Y>0.008856?Math.cbrt(Y):7.787*Y+16/116;return Math.max(0,(116*f-16)/10)}
+const cache=new Map();
+function prep(paints){const key=paints.map(p=>p.id+p.hex+(p.ts||1)).join('|');if(cache.has(key))return cache.get(key);
+ const P=paints.map(p=>{const rgb=hexRgb(p.hex),R=linR(rgb.map(v=>unc(v/255)));const ks=new Float64Array(N);let Y=0;for(let i=0;i<N;i++){ks[i]=(1-R[i])**2/(2*R[i]);Y+=SCMF[1][i]*R[i]}
+  return{id:p.id,ks,w:(p.ts||1)**2*Math.max(EPS,Y)**GAMMA,lab:rgbLab(rgb)}});
+ if(cache.size>40)cache.clear();cache.set(key,P);return P}
+let GAMMA=1;
+function mixLab(P,idx,f){let X=0,Y=0,Z=0;const k=idx.length;
+ for(let i=0;i<N;i++){let num=0,den=0;for(let j=0;j<k;j++){const p=P[idx[j]],c=f[j]*p.w;num+=c*p.ks[i];den+=c}
+  const q=num/den,r=1+q-Math.sqrt(q*q+2*q);X+=SCMF[0][i]*r;Y+=SCMF[1][i]*r;Z+=SCMF[2][i]*r}
+ return xyzLab(X,Y,Z)}
+const LW=1.4;
+function cost(a,t){const d0=(a[0]-t[0])*LW,d1=a[1]-t[1],d2=a[2]-t[2];return Math.sqrt(d0*d0+d1*d1+d2*d2)*100}
+function dE(a,t){return Math.hypot(a[0]-t[0],a[1]-t[1],a[2]-t[2])*100}
+const fr=u=>{const e=u.map(Math.exp);const s=1+e.reduce((a,b)=>a+b,0);return[1/s,...e.map(x=>x/s)]};
+function evalU(P,idx,u,t){const f=fr(u);const lab=mixLab(P,idx,f);return{c:cost(lab,t),u:u.slice(),f,lab}}
+function refine(P,idx,best,t){let st=0.5;while(st>0.02){let imp=false;for(let d=0;d<best.u.length;d++)for(const s of[-st,st]){const u=best.u.slice();u[d]=Math.max(-5,Math.min(5,u[d]+s));const e=evalU(P,idx,u,t);if(e.c<best.c-1e-9){best=e;imp=true}}if(!imp)st/=2}return best}
+function solveSet(P,t,ids,limit){
+ const n=P.length,res=[];
+ for(let i=0;i<n;i++){const lab=P[i].lab;res.push({idx:[i],f:[1],lab,c:cost(lab,t)})}
+ const pairs=[];
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){let b=null;for(let u=-4.5;u<=4.5;u+=0.5){const e=evalU(P,[i,j],[u],t);if(!b||e.c<b.c)b=e}b=refine(P,[i,j],b,t);b.idx=[i,j];pairs.push(b)}
+ pairs.sort((a,b)=>a.c-b.c);res.push(...pairs.slice(0,8));
+ if(limit>2&&n>2){let pool;if(n<=13)pool=[...Array(n).keys()];else{const s=new Set();for(const p of pairs.slice(0,10))p.idx.forEach(i=>s.add(i));pool=[...s]}
+  const tri=[];
+  for(let a=0;a<pool.length;a++)for(let b=a+1;b<pool.length;b++)for(let c=b+1;c<pool.length;c++){const idx=[pool[a],pool[b],pool[c]];let best=null;
+   for(let u=-4;u<=4;u+=1)for(let v=-4;v<=4;v+=1){const e=evalU(P,idx,[u,v],t);if(!best||e.c<best.c)best=e}best.idx=idx;tri.push(best)}
+  tri.sort((a,b)=>a.c-b.c);for(const b of tri.slice(0,6)){const r=refine(P,b.idx,b,t);r.idx=b.idx;res.push(r)}}
+ res.sort((a,b)=>a.c-b.c);return res}
+function pick(res){const by=k=>res.filter(r=>r.idx.length===k)[0];let best=res[0];
+ for(const k of[1,2]){const s=by(k);if(s&&s.c<=best.c+1.5&&s.idx.length<best.idx.length)best=s}
+ let alt=null;if(best.idx.length>1){for(let k=best.idx.length-1;k>=1;k--){const s=by(k);if(s&&(!alt||s.c<alt.c))alt=s}}
+ return{best,alt}}
+function out(P,r,t){if(!r)return null;const o=r.idx.map((i,j)=>({id:P[i].id,f:r.f[j]})).filter(x=>x.f>0.004).sort((a,b)=>b.f-a.f);const s=o.reduce((a,b)=>a+b.f,0);o.forEach(x=>x.f/=s);
+ return{parts:o,hex:rgbHex(labRgb(r.lab)),dE:dE(r.lab,t)}}
+function solve(paints,rgb){if(!paints.length)return null;const P=prep(paints),t=rgbLab(rgb);const{best,alt}=pick(solveSet(P,t,null,3));
+ return{best:out(P,best,t),alt:out(P,alt,t),value:value(rgb)}}
+function suggest(paints,extra,rgb){const t=rgbLab(rgb);const cur=paints.length?pick(solveSet(prep(paints),t,null,3)).best.c:1e9;const out=[];
+ for(const x of extra){const P=prep([...paints,x]);const n=P.length-1;let b={c:cost(P[n].lab,t)};for(let i=0;i<n;i++){let bb=null;for(let u=-4.5;u<=4.5;u+=0.5){const e=evalU(P,[i,n],[u],t);if(!bb||e.c<bb.c)bb=e}if(bb.c<b.c)b=bb}
+  out.push({id:x.id,gain:cur-b.c,dE:b.lab?dE(b.lab,t):dE(P[n].lab,t)})}
+ return out.filter(o=>o.gain>1).sort((a,b)=>b.gain-a.gain).slice(0,3)}
+function seeded(s){return()=>(s=s*16807%2147483647)/2147483647}
+function palette(paints,img,k){const{w,h,data}=img;const n=w*h,lab=new Float32Array(n*3);
+ for(let i=0;i<n;i++){const L=rgbLab([data[i*4],data[i*4+1],data[i*4+2]]);lab[i*3]=L[0];lab[i*3+1]=L[1];lab[i*3+2]=L[2]}
+ const rnd=seeded(7),C=[];const d2=(i,c)=>{const a=lab[i*3]-c[0],b=lab[i*3+1]-c[1],e=lab[i*3+2]-c[2];return a*a*2+b*b+e*e};
+ let i0=Math.floor(rnd()*n);C.push([lab[i0*3],lab[i0*3+1],lab[i0*3+2]]);const D=new Float32Array(n).fill(1e9);
+ const st=Math.max(1,Math.floor(n/30000));
+ while(C.length<k){let s=0;for(let i=0;i<n;i+=st){D[i]=Math.min(D[i],d2(i,C[C.length-1]));s+=D[i]}let r=rnd()*s,i=0;for(;i<n-st;i+=st){r-=D[i];if(r<=0)break}C.push([lab[i*3],lab[i*3+1],lab[i*3+2]])}
+ const lbl=new Uint8Array(n);
+ const near=i=>{let b=0,bd=1e9;for(let j=0;j<C.length;j++){const d=d2(i,C[j]);if(d<bd){bd=d;b=j}}return b};
+ for(let it=0;it<14;it++){const S=C.map(()=>[0,0,0,0]);for(let i=0;i<n;i+=st){let b=0,bd=1e9;for(let j=0;j<C.length;j++){const d=d2(i,C[j]);if(d<bd){bd=d;b=j}}lbl[i]=b;const s=S[b];s[0]+=lab[i*3];s[1]+=lab[i*3+1];s[2]+=lab[i*3+2];s[3]++}
+  S.forEach((s,j)=>{if(s[3])C[j]=[s[0]/s[3],s[1]/s[3],s[2]/s[3]]})}
+ const cnt=new Array(C.length).fill(0);for(let i=0;i<n;i++){lbl[i]=near(i);cnt[lbl[i]]++}
+ const cl=C.map((c,j)=>{const rgb=labRgb(c);return{rgb:rgb.map(Math.round),share:cnt[j]/n,res:paints.length?solve(paints,rgb):null}});
+ const ord=cl.map((c,j)=>j).sort((a,b)=>rgbLab(cl[a].rgb)[0]-rgbLab(cl[b].rgb)[0]).reverse();const map=new Uint8Array(C.length);ord.forEach((j,r)=>map[j]=r);
+ for(let i=0;i<n;i++)lbl[i]=map[lbl[i]];
+ return{clusters:ord.map(j=>cl[j]),labels:lbl,w,h}}
+function handle(m){
+ if(m.type==='solve')return{msg:{type:'solve',id:m.id,res:solve(m.paints,m.rgb)}};
+ if(m.type==='suggest')return{msg:{type:'suggest',id:m.id,res:suggest(m.paints,m.extra,m.rgb)}};
+ if(m.type==='palette'){const r=palette(m.paints,m.img,m.k);return{msg:{type:'palette',id:m.id,res:r},transfer:[r.labels.buffer]}}}
+function mixHex(paints,f){const P=prep(paints);return rgbHex(labRgb(mixLab(P,paints.map((_,i)=>i),f)))}
+return{handle,mixHex,solve,suggest,palette,rgbLab,labRgb,value,hexRgb,rgbHex,setGamma:g=>{GAMMA=g;cache.clear()}}
+}
+</script>
+<script>
+const CAT_R=[{"b": "Liquitex", "r": "Heavy Body", "k": "hb"}, {"b": "Liquitex", "r": "Soft Body", "k": "sb"}, {"b": "Liquitex", "r": "Basics", "k": "ba"}, {"b": "Liquitex", "r": "Basics Fluid", "k": "bf"}, {"b": "Liquitex", "r": "Acrylic Gouache", "k": "go"}, {"b": "Winsor & Newton", "r": "Professional Acrylic", "k": "pa"}, {"b": "Winsor & Newton", "r": "Galeria", "k": "ga"}];
+const CAT_S="0|Yellow Light Hansa|f2e02a|1;0|Cadmium-Free Yellow Light|f6dd1e|1;0|Yellow Medium Azo|f6c718|1;0|Cadmium-Free Yellow Medium|f6c21c|1;0|Cadmium-Free Yellow Deep|f4a81a|1;0|Yellow Orange Azo|f19a1a|1;0|Indian Yellow|e8951a|1;0|Pyrrole Orange|ec5a1e|1.3;0|Vivid Red Orange|ea4f22|1;0|Cadmium-Free Orange|ee6c1c|1;0|Quinacridone Red-Orange|c33d22|1.5;0|Cadmium-Free Red Light|e0402a|1;0|Naphthol Red Light|d8312a|1.3;0|Naphthol Crimson|a91c2e|1.5;0|Cadmium-Free Red Medium|cc2a2a|1;0|Pyrrole Red|c9232a|1.3;0|Quinacridone Red|b51f34|1.5;0|Pyrrole Crimson|8a1a26|1.5;0|Cadmium-Free Red Deep|a51f27|1;0|Quinacridone Crimson|7a1a2a|1.5;0|Light Pink|f2b8b4|0.7;0|Medium Magenta|c8407a|1;0|Deep Magenta|9a2a62|1;0|Quinacridone Magenta|8c1d55|1.5;0|Brilliant Purple|8a6aa8|0.7;0|Dioxazine Purple|2f1f4c|2.5;0|Quinacridone Blue Violet|55306a|1.5;0|Deep Violet|4a2050|2;0|Prism Violet|5a2a72|2;0|Light Blue Violet|9a9ad4|0.7;0|Indanthrene Blue|1e2a5a|1.8;0|Ultramarine Blue Red Shade|24308c|1;0|Ultramarine Blue Green Shade|22348f|1;0|Phthalocyanine Blue Red Shade|142b6a|3.5;0|Prussian Blue Hue|16283e|3;0|Phthalocyanine Blue Green Shade|12305e|3.5;0|Brilliant Blue|3a8fd0|0.7;0|Manganese Blue Hue|2a9ac4|1;0|Cerulean Blue Hue|2c7db8|1;0|Cerulean Blue|2a78b4|1;0|Light Blue Permanent|7ab8e0|0.7;0|Bright Aqua Green|1aa8a0|1;0|Turquoise Deep|0e5f6a|1;0|Phthalocyanine Green Blue Shade|0d4a3d|3.5;0|Phthalocyanine Green Yellow Shade|0f5a3a|3.5;0|Emerald Green|1e9a62|1;0|Green Deep Permanent|1a6e3a|1;0|Viridian Hue Permanent|1a6a55|1;0|Transparent Viridian Hue|0f5a48|1;0|Hooker's Green Hue Permanent|2c4a2e|1;0|Hooker's Green Deep Hue Permanent|1e3a26|1;0|Sap Green Permanent|3d5a24|1;0|Chromium Oxide Green|5a7a3e|1;0|Green Gold|8f8a22|1;0|Light Emerald Green|58b888|0.7;0|Light Green Permanent|4aa848|0.7;0|Vivid Lime Green|8ac83a|1;0|Brilliant Yellow Green|c8dc6a|0.7;0|Bronze Yellow|8a6a2a|1;0|Turner's Yellow|e9b02a|1;0|Yellow Oxide|c8932f|1;0|Naples Yellow Hue|ecd28f|0.7;0|Raw Sienna|b06a2c|1;0|Red Oxide|8c3527|1;0|Burnt Sienna|8b3d1e|1;0|Transparent Burnt Sienna|8a3418|1;0|Burnt Umber|4a2d1d|1.2;0|Van Dyke Red|6a2a1e|1.2;0|Raw Umber|4b3d2c|1.2;0|Unbleached Titanium|e3d8c2|0.7;0|Parchment|e8e0c8|0.7;0|Titanium White|f4f4f0|1;0|Neutral Gray 5|777777|0.7;0|Payne's Gray|2e3842|1.6;0|Ivory Black|232120|1.6;0|Mars Black|1c1c1c|2;0|Iridescent Black|2a2a2c|1.2;0|Iridescent White|e6e4dc|0.6;0|Iridescent Bright Silver|c0c0c0|0.6;0|Iridescent Rich Silver|a8a8a8|0.6;0|Iridescent Bright Gold|c8a44a|0.6;0|Iridescent Rich Gold|b08a3a|0.6;0|Iridescent Antique Gold|8a7030|0.6;0|Iridescent Rich Bronze|7a5530|0.6;0|Iridescent Rich Copper|9a5032|0.6;0|Iridescent Rose Gold|c89080|0.6;0|Muted Violet|6a5070|0.7;0|Muted Turquoise|4a7a80|0.7;0|Muted Pink|b98a8a|0.7;0|Muted Grey|8a8a86|0.7;0|Muted Green|6a7a5a|0.7;0|Cadmium Yellow Light|f7d51a|1.2;0|Cadmium Red Light|df3e28|1.2;0|Cobalt Turquoise|1a8a9a|1;0|Alizarin Crimson Hue Permanent|6e1626|1.5;0|Transparent Mixing White|ecece8|0.4;0|Indigo|1e2638|2.5;0|Fluorescent Yellow|f4f02a|0.8;0|Fluorescent Red|ff3a3a|0.8;0|Fluorescent Orange|ff7a1e|0.8;0|Fluorescent Pink|ff4a9a|0.8;0|Fluorescent Blue|2a8ae8|0.8;0|Fluorescent Green|4ae04a|0.8;0|Light Phthalocyanine Green|2e9a78|1.5;0|Transparent Orange|e8601c|1;0|Light Bismuth Yellow|f1e04a|0.7;0|Cadmium Orange|ec6a1a|1.2;0|Cadmium Red Medium|c92429|1.2;0|Cadmium Yellow Medium|f5bd14|1.2;0|Cobalt Blue|2550a8|1;0|Cobalt Green|4a9a7a|1;0|Cobalt Blue Hue|2a52ab|1;0|Cobalt Teal|2ab0a8|1;0|Transparent Raw Umber|4e3e28|1.2;0|Transparent Raw Sienna|a8601e|1;0|Transparent Burnt Umber|4e2c1a|1.2;1|Yellow Light Hansa|f2e02a|1;1|Cadmium-Free Yellow Light|f6dd1e|1;1|Yellow Medium Azo|f6c718|1;1|Cadmium-Free Yellow Medium|f6c21c|1;1|Cadmium-Free Yellow Deep|f4a81a|1;1|Yellow Orange Azo|f19a1a|1;1|Indian Yellow|e8951a|1;1|Pyrrole Orange|ec5a1e|1.3;1|Vivid Red Orange|ea4f22|1;1|Cadmium-Free Orange|ee6c1c|1;1|Quinacridone Red-Orange|c33d22|1.5;1|Cadmium-Free Red Light|e0402a|1;1|Naphthol Red Light|d8312a|1.3;1|Naphthol Crimson|a91c2e|1.5;1|Cadmium-Free Red Medium|cc2a2a|1;1|Pyrrole Red|c9232a|1.3;1|Quinacridone Red|b51f34|1.5;1|Pyrrole Crimson|8a1a26|1.5;1|Alizarin Crimson Hue Permanent|6e1626|1.5;1|Cadmium-Free Red Deep|a51f27|1;1|Quinacridone Crimson|7a1a2a|1.5;1|Light Pink|f2b8b4|0.7;1|Medium Magenta|c8407a|1;1|Deep Magenta|9a2a62|1;1|Quinacridone Magenta|8c1d55|1.5;1|Brilliant Purple|8a6aa8|0.7;1|Dioxazine Purple|2f1f4c|2.5;1|Quinacridone Blue Violet|55306a|1.5;1|Prism Violet|5a2a72|2;1|Light Blue Violet|9a9ad4|0.7;1|Indanthrene Blue|1e2a5a|1.8;1|Cobalt Blue Hue|2a52ab|1;1|Cobalt Blue|2550a8|1;1|Ultramarine Blue Red Shade|24308c|1;1|Ultramarine Blue Green Shade|22348f|1;1|Phthalocyanine Blue Red Shade|142b6a|3.5;1|Prussian Blue Hue|16283e|3;1|Phthalocyanine Blue Green Shade|12305e|3.5;1|Brilliant Blue|3a8fd0|0.7;1|Cerulean Blue Hue|2c7db8|1;1|Cerulean Blue|2a78b4|1;1|Light Blue Permanent|7ab8e0|0.7;1|Bright Aqua Green|1aa8a0|1;1|Cobalt Teal|2ab0a8|1;1|Cobalt Turquoise|1a8a9a|1;1|Phthalocyanine Green Blue Shade|0d4a3d|3.5;1|Phthalocyanine Green Yellow Shade|0f5a3a|3.5;1|Emerald Green|1e9a62|1;1|Green Deep Permanent|1a6e3a|1;1|Viridian Hue Permanent|1a6a55|1;1|Transparent Viridian Hue|0f5a48|1;1|Hooker's Green Hue Permanent|2c4a2e|1;1|Hooker's Green Deep Hue Permanent|1e3a26|1;1|Sap Green Permanent|3d5a24|1;1|Chromium Oxide Green|5a7a3e|1;1|Green Gold|8f8a22|1;1|Light Green Permanent|4aa848|0.7;1|Vivid Lime Green|8ac83a|1;1|Brilliant Yellow Green|c8dc6a|0.7;1|Bronze Yellow|8a6a2a|1;1|Turner's Yellow|e9b02a|1;1|Yellow Oxide|c8932f|1;1|Naples Yellow Hue|ecd28f|0.7;1|Raw Sienna|b06a2c|1;1|Transparent Raw Sienna|a8601e|1;1|Red Oxide|8c3527|1;1|Burnt Sienna|8b3d1e|1;1|Transparent Burnt Sienna|8a3418|1;1|Burnt Umber|4a2d1d|1.2;1|Transparent Burnt Umber|4e2c1a|1.2;1|Raw Umber|4b3d2c|1.2;1|Transparent Raw Umber|4e3e28|1.2;1|Unbleached Titanium|e3d8c2|0.7;1|Parchment|e8e0c8|0.7;1|Titanium White|f4f4f0|1;1|Transparent Mixing White|ecece8|0.4;1|Neutral Gray 5|777777|0.7;1|Payne's Gray|2e3842|1.6;1|Ivory Black|232120|1.6;1|Mars Black|1c1c1c|2;1|Iridescent White|e6e4dc|0.6;1|Iridescent Bright Silver|c0c0c0|0.6;1|Iridescent Rich Silver|a8a8a8|0.6;1|Iridescent Bright Gold|c8a44a|0.6;1|Iridescent Rich Gold|b08a3a|0.6;1|Iridescent Antique Gold|8a7030|0.6;1|Iridescent Rich Bronze|7a5530|0.6;1|Iridescent Rich Copper|9a5032|0.6;1|Fluorescent Pink|ff4a9a|0.8;1|Fluorescent Red|ff3a3a|0.8;1|Fluorescent Orange|ff7a1e|0.8;1|Fluorescent Yellow|f4f02a|0.8;1|Fluorescent Green|4ae04a|0.8;1|Fluorescent Blue|2a8ae8|0.8;1|Muted Violet|6a5070|0.7;1|Muted Turquoise|4a7a80|0.7;1|Muted Pink|b98a8a|0.7;1|Muted Grey|8a8a86|0.7;1|Muted Green|6a7a5a|0.7;2|Cadmium Yellow Light Hue|f6d824|0.85;2|Transparent Yellow|e9c625|0.85;2|Fluorescent Yellow|f4f02a|0.68;2|Primary Yellow|f7d21a|0.85;2|Cadmium Yellow Medium Hue|f6bf1c|0.85;2|Naples Yellow Hue|ecd28f|0.59;2|Cadmium Yellow Deep Hue|f3a51c|0.85;2|Yellow Oxide|c8932f|0.85;2|Cadmium Orange Hue|ee6f1e|0.85;2|Cadmium Red Light Hue|df4229|0.85;2|Vivid Red Orange|ea4f22|0.85;2|Fluorescent Orange|ff7a1e|0.68;2|Fluorescent Red|ff3a3a|0.68;2|Cadmium Red Medium Hue|c9282a|0.85;2|Pyrrole Red|c9232a|1.1;2|Transparent Red|b81e2e|0.85;2|Primary Red|d0213a|0.85;2|Naphthol Crimson|a91c2e|1.27;2|Red Oxide|8c3527|0.85;2|Cadmium Red Deep Hue|a8202a|0.85;2|Alizarin Crimson Hue Permanent|6e1626|1.27;2|Light Pink|f2b8b4|0.59;2|Rose Pink|e8889a|0.59;2|Fluorescent Pink|ff4a9a|0.68;2|Purple Gray|7a6a7e|0.59;2|Quinacridone Magenta|8c1d55|1.27;2|Deep Violet|4a2050|1.7;2|Dioxazine Purple|2f1f4c|2.12;2|Prism Violet|5a2a72|1.7;2|Light Blue Violet|9a9ad4|0.59;2|Brilliant Blue|3a8fd0|0.59;2|Fluorescent Blue|2a8ae8|0.68;2|Cerulean Blue Hue|2c7db8|0.85;2|Phthalocyanine Blue|12305e|2.98;2|Primary Blue|1a64ae|2.12;2|Cobalt Blue Hue|2a52ab|0.85;2|Ultramarine Blue|22308f|0.85;2|Prussian Blue Hue|16283e|2.55;2|Blue Gray|6a7a8e|0.59;2|Turquoise Blue|1a8aa0|0.85;2|Bright Aqua Green|1aa8a0|0.85;2|Phthalocyanine Green|0d4a3d|2.98;2|Green Deep Permanent|1a6e3a|0.85;2|Fluorescent Green|4ae04a|0.68;2|Light Green Permanent|4aa848|0.59;2|Lime Green|9acd3a|0.85;2|Brilliant Yellow Green|c8dc6a|0.59;2|Light Olive Green|8a9a4a|0.59;2|Green Gray|7a8a78|0.59;2|Bronze Yellow|8a6a2a|0.85;2|Raw Sienna|b06a2c|0.85;2|Burnt Sienna|8b3d1e|0.85;2|Raw Umber|4b3d2c|1.02;2|Burnt Umber|4a2d1d|1.02;2|Iridescent Graphite|4a4a4c|0.51;2|Payne's Gray|2e3842|1.36;2|Mars Black|1c1c1c|1.7;2|Ivory Black|232120|1.36;2|Parchment|e8e0c8|0.59;2|Transparent Mixing White|ecece8|0.34;2|Titanium White|f4f4f0|0.85;2|Gold|c09a48|0.51;2|Silver|b4b4b4|0.51;2|Copper|a8603a|0.51;2|Iridescent White|e6e4dc|0.51;2|Bronze|8a6a3a|0.51;2|Neutral Gray 5|777777|0.59;2|Hooker's Green Hue Permanent|2c4a2e|0.85;2|Medium Magenta|c8407a|0.85;2|Light Blue Permanent|7ab8e0|0.59;2|Brilliant Purple|8a6aa8|0.59;2|Unbleached Titanium|e3d8c2|0.59;2|Metallic Yellow Gold|c8a640|0.51;2|Metallic Burnt Orange|b05a2a|0.51;2|Metallic Red|a82a2a|0.51;2|Metallic Magenta|a02a6a|0.51;2|Metallic Purple|6a3a8a|0.51;2|Metallic Blue|2a5aa0|0.51;2|Metallic Aqua Green|2a9a8a|0.51;2|Metallic Green|3a8a4a|0.51;3|Cadmium Yellow Light Hue|f6d824|0.85;3|Primary Yellow|f7d21a|0.85;3|Cadmium Yellow Medium Hue|f6bf1c|0.85;3|Cadmium Yellow Deep Hue|f3a51c|0.85;3|Vivid Red Orange|ea4f22|0.85;3|Cadmium Orange Hue|ee6f1e|0.85;3|Cadmium Red Medium Hue|c9282a|0.85;3|Naphthol Crimson|a91c2e|1.27;3|Cadmium Red Deep Hue|a8202a|0.85;3|Alizarin Crimson Hue Permanent|6e1626|1.27;3|Primary Red|d0213a|0.85;3|Light Pink|f2b8b4|0.59;3|Medium Magenta|c8407a|0.85;3|Quinacridone Magenta|8c1d55|1.27;3|Brilliant Purple|8a6aa8|0.59;3|Dioxazine Purple|2f1f4c|2.12;3|Light Blue Violet|9a9ad4|0.59;3|Ultramarine Blue|22308f|0.85;3|Phthalocyanine Blue|12305e|2.98;3|Primary Blue|1a64ae|2.12;3|Cerulean Blue Hue|2c7db8|0.85;3|Light Blue Permanent|7ab8e0|0.59;3|Turquoise Blue|1a8aa0|0.85;3|Bright Aqua Green|1aa8a0|0.85;3|Phthalocyanine Green|0d4a3d|2.98;3|Hooker's Green Hue Permanent|2c4a2e|0.85;3|Light Green Permanent|4aa848|0.59;3|Raw Sienna|b06a2c|0.85;3|Burnt Sienna|8b3d1e|0.85;3|Raw Umber|4b3d2c|1.02;3|Burnt Umber|4a2d1d|1.02;3|Unbleached Titanium|e3d8c2|0.59;3|Transparent Mixing White|ecece8|0.34;3|Titanium White|f4f4f0|0.85;3|Neutral Gray 5|777777|0.59;3|Payne's Gray|2e3842|1.36;3|Ivory Black|232120|1.36;3|Mars Black|1c1c1c|1.7;3|Iridescent White|e6e4dc|0.51;3|Iridescent Graphite|4a4a4c|0.51;3|Silver|b4b4b4|0.51;3|Gold|c09a48|0.51;3|Fluorescent Yellow|f4f02a|0.68;3|Fluorescent Orange|ff7a1e|0.68;3|Fluorescent Red|ff3a3a|0.68;3|Fluorescent Pink|ff4a9a|0.68;3|Fluorescent Blue|2a8ae8|0.68;3|Fluorescent Green|4ae04a|0.68;4|Cadmium-Free Yellow Light|f6dd1e|1;4|Primary Yellow|f7d21a|1;4|Cadmium-Free Yellow Medium|f6c21c|1;4|Cadmium-Free Yellow Deep|f4a81a|1;4|Light Pink|f2b8b4|0.7;4|Peach|f2a88a|0.7;4|Cadmium-Free Orange|ee6c1c|1;4|Cadmium-Free Red Light|e0402a|1;4|Scarlet|e23a2a|1;4|Cadmium-Free Red Medium|cc2a2a|1;4|Primary Red|d0213a|1;4|Cadmium-Free Red Deep|a51f27|1;4|Quinacridone Magenta|8c1d55|1.5;4|Medium Magenta|c8407a|1;4|Brilliant Purple|8a6aa8|0.7;4|Prism Violet|5a2a72|2;4|Dioxazine Purple|2f1f4c|2.5;4|Prussian Blue Hue|16283e|3;4|Ultramarine Blue Red Shade|24308c|1;4|Phthalocyanine Blue Green Shade|12305e|3.5;4|Primary Blue|1a64ae|2.5;4|Cerulean Blue Hue|2c7db8|1;4|Sky Blue|8cc4e8|0.7;4|Light Blue Permanent|7ab8e0|0.7;4|Bright Aqua Green|1aa8a0|1;4|Turquoise Deep|0e5f6a|1;4|Viridian Hue|1e7058|1;4|Emerald Green|1e9a62|1;4|Hooker's Green Hue Permanent|2c4a2e|1;4|Vivid Lime Green|8ac83a|1;4|Yellow Oxide|c8932f|1;4|Raw Sienna|b06a2c|1;4|Red Oxide|8c3527|1;4|Burnt Sienna|8b3d1e|1;4|Burnt Umber|4a2d1d|1.2;4|Raw Umber|4b3d2c|1.2;4|Neutral Gray 7|aaaaaa|0.7;4|Neutral Gray 5|777777|0.7;4|Ivory Black|232120|1.6;4|Mars Black|1c1c1c|2;4|Unbleached Titanium|e3d8c2|0.7;4|Titanium White|f4f4f0|1;4|Fluorescent Green|4ae04a|0.8;4|Fluorescent Yellow|f4f02a|0.8;4|Fluorescent Orange|ff7a1e|0.8;4|Fluorescent Red|ff3a3a|0.8;4|Fluorescent Opera Pink|ff3aa0|0.8;4|Fluorescent Violet|9a3ae0|0.8;4|Iridescent Bright Gold|c8a44a|0.6;4|Iridescent Bright Silver|c0c0c0|0.6;5|Lemon Yellow|f1e22e|1;5|Cadmium Lemon|f2e026|1.2;5|Bismuth Yellow|eedc2a|1;5|Cadmium Yellow Light|f7d51a|1.2;5|Nickel Azo Yellow|cf9f1f|1;5|Azo Yellow Medium|f5c51c|1;5|Cadmium Yellow Medium|f5bd14|1.2;5|Cadmium Yellow Deep|f2a215|1.2;5|Azo Yellow Deep|f2a71c|1;5|Cadmium Orange|ec6a1a|1.2;5|Pyrrole Orange|ec5a1e|1.3;5|Cadmium Red Light|df3e28|1.2;5|Pyrrole Red Light|e0382a|1.3;5|Cadmium Red Medium|c92429|1.2;5|Naphthol Red Light|d8312a|1.3;5|Pyrrole Red|c9232a|1.3;5|Cadmium Red Deep|a51d26|1.2;5|Quinacridone Red|b51f34|1.5;5|Perylene Red|b5232a|1.8;5|Naphthol Red Medium|c92a2c|1.3;5|Permanent Rose|c4245e|1;5|Permanent Alizarin Crimson|6a1626|1.5;5|Perylene Maroon|5e1a1e|1.8;5|Quinacridone Violet|7a1a4a|1.5;5|Quinacridone Magenta|8c1d55|1.5;5|Perylene Violet|3e2228|1.8;5|Dioxazine Purple|2f1f4c|2.5;5|Ultramarine Violet|4a3a7a|1;5|Indanthrene Blue|1e2a5a|1.8;5|Ultramarine Blue|22308f|1;5|Cobalt Blue Deep|1f3f99|1;5|Cobalt Blue|2550a8|1;5|Phthalo Blue (Red Shade)|142b6a|3.5;5|Phthalo Blue (Green Shade)|12305e|3.5;5|Cerulean Blue|2a78b4|1;5|Cerulean Blue Chromium|2a7fa8|1;5|Cerulean Blue Hue|2c7db8|1;5|Cobalt Turquoise Light|3ab0b0|1;5|Cobalt Turquoise|1a8a9a|1;5|Phthalo Turquoise|0e5a66|3.5;5|Phthalo Green (Yellow Shade)|0f5a3a|3.5;5|Phthalo Green (Blue Shade)|0d4a3d|3.5;5|Cobalt Green|4a9a7a|1;5|Cobalt Green Deep|2a5a4a|1;5|Chromium Oxide Green|5a7a3e|1;5|Hooker's Green|2a4a2c|1;5|Perylene Green|1e2a26|1.8;5|Permanent Sap Green|3b5824|1;5|Olive Green|5a5a24|1;5|Green Gold|8f8a22|1;5|Buff Titanium|e6d6b4|0.7;5|Naples Yellow|ecd08e|0.7;5|Naples Yellow Deep|e3b766|0.7;5|Yellow Ochre|c48f33|1;5|Yellow Iron Oxide|c48c30|1;5|Gold Ochre|c98a2c|1;5|Quinacridone Gold|c6861c|1.5;5|Raw Sienna|b06a2c|1;5|Burnt Sienna|8b3d1e|1;5|Potter's Pink|b07a72|1;5|Light Red|a84530|1;5|Red Iron Oxide|8e3326|1;5|Burnt Orange|9b3a1c|1;5|Violet Iron Oxide|5a2a2c|1;5|Raw Umber Light|6a5638|1.2;5|Raw Umber|4b3d2c|1.2;5|Burnt Umber|4a2d1d|1.2;5|Davy's Gray|7a7a6a|1;5|Graphite Grey|3a3a3a|1.2;5|Payne's Gray|2e3842|1.6;5|Ivory Black|232120|1.6;5|Mars Black|1c1c1c|2;5|Mixing White|f2f2ee|1;5|Titanium White|f4f4f0|1;5|Iridescent White|e6e4dc|0.6;5|Silver|b4b4b4|0.6;5|Silver No.2|a0a0a0|0.6;5|Gold|c09a48|0.6;5|Renaissance Gold|b8903e|0.6;5|Antique Gold|8e7236|0.6;6|Fluorescent Yellow|f4f02a|0.8;6|Fluorescent Orange|ff7a1e|0.8;6|Fluorescent Red|ff3a3a|0.8;6|Fluorescent Pink|ff4a9a|0.8;6|Fluorescent Blue|2a8ae8|0.8;6|Fluorescent Green|4ae04a|0.8;6|Pale Lemon|f3e877|0.7;6|Lemon Yellow|f1e22e|1;6|Cadmium Yellow Pale Hue|f7d72a|1;6|Transparent Yellow|e9c625|1;6|Cadmium Yellow Medium Hue|f6bf1c|1;6|Cadmium Yellow Deep Hue|f3a51c|1;6|Cadmium Orange Hue|ee6f1e|1;6|Vermilion Hue|e0442a|1;6|Cadmium Red Hue|cf2b2a|1;6|Crimson|8e1a2c|1.5;6|Permanent Alizarin Crimson|6a1626|1.5;6|Pale Rose Blush|f0c0bc|0.7;6|Permanent Rose|c4245e|1;6|Opera Rose|e8358a|1;6|Permanent Magenta|8a2058|1;6|Burgundy|5a1a28|1;6|Pale Violet|b8a2cc|0.7;6|Winsor Violet|3a2258|2.5;6|Ultramarine|23318e|1;6|Powder Blue|a8c8e4|0.7;6|Cobalt Blue Hue|2a52ab|1;6|Cerulean Blue Hue|2c7db8|1;6|Winsor Blue|13305f|3.5;6|Prussian Blue Hue|16283e|3;6|Phthalo Blue|12305e|3.5;6|Deep Turquoise|127078|1;6|Pale Olive|a8a868|0.7;6|Sap Green|3d5a24|1;6|Olive Green|5a5a24|1;6|Hooker's Green|2a4a2c|1;6|Permanent Green Light|4aa83a|1;6|Permanent Green Middle|2e8a3a|1;6|Permanent Green Deep|1e6a38|1;6|Phthalo Green|0d4a3d|3.5;6|Green Gold|8f8a22|1;6|Buff Titanium|e6d6b4|0.7;6|Naples Yellow|ecd08e|0.7;6|Yellow Ochre|c48f33|1;6|Raw Sienna Opaque|b8742e|1;6|Raw Sienna|b06a2c|1;6|Burnt Sienna|8b3d1e|1;6|Burnt Sienna Opaque|8e4224|1;6|Pale Terracotta|d89a78|0.7;6|Red Ochre|9a3e28|1;6|Burnt Umber|4a2d1d|1.2;6|Pale Umber|9a8670|0.7;6|Raw Umber|4b3d2c|1.2;6|Vandyke Brown|3a2a22|1.2;6|Payne's Gray|2e3842|1.6;6|Ivory Black|232120|1.6;6|Lamp Black|1e1e20|2;6|Mars Black|1c1c1c|2;6|Gold|c09a48|0.6;6|Copper|a8603a|0.6;6|Silver|b4b4b4|0.6;6|Process Yellow|f7e12a|1;6|Process Magenta|d4207a|1.8;6|Process Cyan|0a8ac8|2.5;6|Mixing White|f2f2ee|1;6|Titanium White|f4f4f0|1";
+</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hx=h=>/^#[0-9a-f]{6}$/i.test(String(h))?String(h).toLowerCase():'#888888';
+const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const H=CORE();
+const LIN=new Float32Array(256);for(let i=0;i<256;i++){const x=i/255;LIN[i]=x>0.04045?((x+0.055)/1.055)**2.4:x/12.92}
+const cmp=x=>x>0.0031308?1.055*x**(1/2.4)-0.055:x*12.92;
+const greyL=L=>{const Y=L>8?((L+16)/116)**3:L/903.3;return Math.round(cmp(Y)*255)};
+
+/* Generic paints: typical masstone colours of common student acrylics. */
+const PRESETS=[
+['titanium-white','Titanium White','#f4f4f0',1],['unbleached-titanium','Unbleached Titanium','#e3d8c2',0.8],['mars-black','Mars Black','#1c1c1c',2],['ivory-black','Ivory Black','#232120',1.6],['paynes-grey',"Payne's Grey",'#2e3842',1.6],
+['lemon-yellow','Lemon Yellow','#f3e22e',1],['cad-yellow-light','Cadmium Yellow Light Hue','#f8d61c',1],['cad-yellow-medium','Cadmium Yellow Medium Hue','#f6bb16',1],['naples-yellow','Naples Yellow Hue','#ecd08e',0.8],['yellow-ochre','Yellow Ochre','#c48f33',0.9],['raw-sienna','Raw Sienna','#b06a2c',1],
+['cad-orange','Cadmium Orange Hue','#ec6f1c',1],['cad-red-light','Cadmium Red Light Hue','#de3b26',1],['cad-red-medium','Cadmium Red Medium Hue','#c4232a',1.1],['naphthol-crimson','Naphthol Crimson','#a81c2e',1.2],['alizarin','Alizarin Crimson Hue','#6e1626',1.5],
+['quin-magenta','Quinacridone Magenta','#8c1d55',1.6],['primary-magenta','Primary Magenta','#c4246e',1.3],['dioxazine','Dioxazine Purple','#2f1f4c',2.5],
+['ultramarine','Ultramarine Blue','#22308f',1.2],['cobalt','Cobalt Blue Hue','#2450a6',1.2],['cerulean','Cerulean Blue Hue','#2878b5',1.1],['phthalo-blue','Phthalo Blue (Green Shade)','#12305e',3.5],['primary-cyan','Primary Cyan','#0f74b0',2],
+['phthalo-green','Phthalo Green (Blue Shade)','#0d4a3d',3.5],['permanent-green','Permanent Green Light','#3e9c3a',1.2],['sap-green','Sap Green','#3d5a24',1.2],['hookers-green',"Hooker's Green",'#2c4a2e',1.4],
+['burnt-sienna','Burnt Sienna','#8b3d1e',1],['red-oxide','Red Oxide','#8e3326',1.1],['burnt-umber','Burnt Umber','#4a2d1d',1.2],['raw-umber','Raw Umber','#4b3d2c',1.2]
+].map(([id,name,hex,ts])=>({id,name,hex,ts,b:'Generic',r:'Common colours',src:''}));
+const norm=s=>String(s).toLowerCase().replace(/[’'`]/g,'').replace(/&/g,' ').replace(/phthalocyanine/g,'phthalo').replace(/grey/g,'gray').replace(/[^a-z0-9]+/g,' ').trim();
+const CAT=CAT_S.split(';').map(s=>{const[ri,name,h,ts]=s.split('|');const R=CAT_R[+ri];return{id:(R.b==='Liquitex'?'lq-':'wn-')+R.k+'-'+slug(name),name,hex:'#'+h,ts:+ts,b:R.b,r:R.r,src:R.b+' '+R.r}});
+const ALLP=[...CAT,...PRESETS].map(p=>({...p,key:' '+norm(p.name+' '+p.b+' '+p.r+(p.b==='Winsor & Newton'?' wn winsor newton':''))}));
+const BYID=new Map(ALLP.map(p=>[p.id,p]));
+const preset=id=>BYID.get(id);
+const STARTER=['titanium-white','mars-black','ultramarine','phthalo-blue','cad-red-medium','alizarin','cad-yellow-medium','lemon-yellow','yellow-ochre','burnt-sienna','burnt-umber'];
+const STRENGTHS=[['Gentle',0.7],['Normal',1],['Strong',1.5],['Very strong',2.5],['Extreme',3.5]];
+const nearTs=t=>STRENGTHS.reduce((a,b)=>Math.abs(b[1]-t)<Math.abs(a[1]-t)?b:a);
+const SPOTS=[1.5,4,10];
+let practice=false;try{practice=localStorage.getItem('pp-practice')==='1'}catch(e){}
+
+const S={mode:'loading',paints:null,view:'home',prev:'home',pid:null,tab:'mix',vmode:'photo',spot:1,k:9,sample:null,res:null,resKey:'',sug:null,pal:null,palBusy:false,sel:-1,practice,guess:new Set(),revealed:false,guessRes:null};
+let store=[];const thumbs=new Map();const imgCache=new Map();let idb=null;
+const cur={src:null,vals:null,map:null};
+const V={s:1,x:0,y:0,fitted:true};let dpr=1;
+
+/* ---------- colour reading (hue, value, chroma) ---------- */
+function labLin(L,a,b){const l=(L+0.3963377774*a+0.2158037573*b)**3,m=(L-0.1055613458*a-0.0638541728*b)**3,s=(L-0.0894841775*a-1.291485548*b)**3;return[4.0767416621*l-3.3077115913*m+0.2309699292*s,-1.2684380046*l+2.6097574011*m-0.3413193965*s,-0.0041960863*l-0.7034186147*m+1.707614701*s]}
+function cmax(L,h){let lo=0,hi=0.4;const ca=Math.cos(h),sa=Math.sin(h);for(let i=0;i<18;i++){const c=(lo+hi)/2,r=labLin(L,c*ca,c*sa);if(r.every(v=>v>=-0.0005&&v<=1.0005))lo=c;else hi=c}return lo}
+const FAM=[[8,'Red-violet'],[33,'Red'],[43,'Red-orange'],[62,'Orange'],[82,'Yellow-orange'],[112,'Yellow'],[138,'Yellow-green'],[165,'Green'],[220,'Blue-green'],[275,'Blue'],[300,'Blue-violet'],[335,'Violet'],[361,'Red-violet']];
+function reading(rgb){const[L,a,b]=H.rgbLab(rgb);const C=Math.hypot(a,b),h=Math.atan2(b,a),deg=(h*180/Math.PI+360)%360;
+ /* chroma judged roughly as a painter would: absolute OKLCh chroma, with an allowance for dark colours, which cannot reach high chroma */
+ const ce=C*Math.max(1,0.45/Math.max(L,0.05))**0.7,rel=clamp(ce/0.2,0,1);
+ let fam=FAM.find(f=>deg<f[0])[1];if(ce<0.025)fam=C<0.008?'Neutral grey':(deg>20&&deg<120?'Warm grey':deg>180&&deg<300?'Cool grey':'Neutral grey');
+ const cl=ce<0.025?'Grey':ce<0.06?'Muted':ce<0.13?'Moderate':'Vivid';return{L,C,deg,rel,fam,cl,v:H.value(rgb)}}
+const VCELLS=Array.from({length:11},(_,i)=>`rgb(${greyL(i*10)},${greyL(i*10)},${greyL(i*10)})`);
+function readHTML(rgb){const r=reading(rgb);const greyc=H.rgbHex(H.labRgb([r.L,0,0])),vivid=(()=>{const h=r.deg*Math.PI/180,c=cmax(r.L,h);return H.rgbHex(H.labRgb([r.L,c*Math.cos(h),c*Math.sin(h)]))})();
+ return`<div class="read"><div class="rrow"><span class="k">Hue</span><span><b>${r.fam}</b></span></div>
+ <div class="rrow"><span class="k">Value</span><span><b>${r.v.toFixed(1)}</b> of 10<div class="meter" style="background:linear-gradient(90deg,${VCELLS.join(',')})"><i style="left:${clamp(r.v*10,1,99)}%"></i></div></span></div>
+ <div class="rrow"><span class="k">Chroma</span><span><b>${r.cl}</b><div class="meter" style="background:linear-gradient(90deg,${greyc},${r.rel<0.12?greyc:vivid})"><i style="left:${clamp(r.rel*100,1,99)}%"></i></div></span></div></div>`}
+
+/* ---------- data ---------- */
+const inv=()=>S.paints||STARTER.map(id=>{const p=preset(id);return{id:p.id,name:p.name,hex:p.hex,ts:p.ts}});
+const invMap=()=>new Map(inv().map(p=>[p.id,p]));
+const projects=()=>{const l=[...store].sort((a,b)=>(b.updated||0)-(a.updated||0));return l.length?l:[EXAMPLE]};
+const proj=()=>projects().find(p=>p.id===S.pid)||(S.pid==='example'?EXAMPLE:null);
+const ppaints=p=>{const m=invMap();return(p.paints||inv().map(x=>x.id)).map(id=>m.get(id)).filter(Boolean)};
+const payload=p=>ppaints(p).map(({id,hex,ts})=>({id,hex,ts}));
+const nameOf=(id,fb)=>invMap().get(id)?.name||preset(id)?.name||fb||'Paint';
+const srcOf=id=>invMap().get(id)?.src||'';
+const hexOf=(id,fb)=>hx(invMap().get(id)?.hex||preset(id)?.hex||fb);
+const cleanPaints=l=>Array.isArray(l)?l.filter(p=>p&&typeof p.id==='string').map(p=>({id:p.id.slice(0,60),name:String(p.name||'Paint').slice(0,60),hex:hx(p.hex),ts:+p.ts>0&&+p.ts<=5?+p.ts:1,src:typeof p.src==='string'?p.src.slice(0,60):''})):null;
+const cleanProj=(id,d)=>({id,name:String(d.name||'Untitled').slice(0,80),photo:typeof d.photo==='string'?d.photo:null,thumb:typeof d.thumb==='string'?d.thumb:null,w:+d.w||0,h:+d.h||0,paints:Array.isArray(d.paints)?d.paints.map(String):null,pins:Array.isArray(d.pins)?d.pins.filter(x=>x&&Array.isArray(x.rgb)).slice(0,200):[],created:+d.created||0,updated:+d.updated||0});
+const body=p=>({id:p.id,name:p.name,w:p.w,h:p.h,paints:p.paints,pins:p.pins,created:p.created,updated:p.updated});
+
+/* on-device storage (IndexedDB): kv holds the paint list; projects holds project details;
+   photos holds each project's photo ('f:'+id) and thumbnail ('t:'+id) as {buf,type} */
+function idbOpen(){return new Promise((res,rej)=>{try{const r=indexedDB.open('paint-picker',1);r.onupgradeneeded=()=>{const d=r.result;for(const n of['kv','projects','photos'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n)};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+function tx(name,mode,fn){return new Promise((res,rej)=>{if(!idb)return rej(new Error('no storage'));const t=idb.transaction(name,mode),q=fn(t.objectStore(name));let out;if(q)q.onsuccess=()=>{out=q.result};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
+const dbGet=(n,k)=>tx(n,'readonly',s=>s.get(k)),dbPut=(n,k,v)=>tx(n,'readwrite',s=>s.put(v,k)),dbDel=(n,k)=>tx(n,'readwrite',s=>s.delete(k)),dbAll=n=>tx(n,'readonly',s=>s.getAll());
+const saveErr=e=>toast(e&&e.name==='QuotaExceededError'?'This device has run out of space for the app, so that change was not saved.':'That change could not be saved on this device.');
+const packBlob=async b=>({buf:await b.arrayBuffer(),type:b.type||'image/jpeg'});
+const unpack=o=>new Blob([o.buf],{type:o.type||'image/jpeg'});
+const askPersist=()=>{try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}};
+function saveProject(p){p.updated=Date.now();if(p.sample||!idb)return;dbPut('projects',p.id,body(p)).catch(saveErr)}
+function setInv(list){S.paints=list;if(idb)dbPut('kv','paints',list).catch(saveErr);onPaintsChanged()}
+function onPaintsChanged(){S.res=null;S.resKey='';S.pal=null;cur.map=null;S.sug=null;S.guessRes=null;renderShelf();if(S.view==='paints')renderInv();if(S.view==='learn')renderLearn();if(S.view==='proj'){if(S.sample){requestSolve();if(S.revealed)solveGuess()}renderPanel();draw()}}
+
+/* ---------- worker ---------- */
+let wk=null,useMain=false,reqId=0;const waiting=new Map();
+function runMain(m){setTimeout(()=>{try{done(H.handle(m).msg)}catch(e){console.error(e)}},0)}
+try{wk=new Worker(URL.createObjectURL(new Blob(['const CORE='+CORE.toString()+';const C=CORE();onmessage=e=>{const r=C.handle(e.data);postMessage(r.msg,r.transfer||[])}'],{type:'text/javascript'})));
+ wk.onmessage=e=>done(e.data);wk.onerror=e=>{e.preventDefault&&e.preventDefault();useMain=true;wk=null;for(const w of waiting.values())runMain(w.m)}}catch(e){useMain=true}
+function ask(m){m.id=++reqId;return new Promise(res=>{waiting.set(m.id,{m,res});if(useMain||!wk)runMain(m);else wk.postMessage(m)})}
+function done(msg){const w=waiting.get(msg.id);if(!w)return;waiting.delete(msg.id);w.res(msg.res)}
+let solving=false,queued=false;
+const curKey=()=>{const p=proj();return S.sample&&p?H.rgbHex(S.sample.rgb)+'|'+payload(p).map(x=>x.id+x.hex+x.ts).join():''};
+function requestSolve(){const p=proj();if(!S.sample||!p)return;if(solving){queued=true;return}
+ solving=true;const rgb=S.sample.rgb.slice(),key=curKey();
+ ask({type:'solve',paints:payload(p),rgb}).then(res=>{solving=false;S.res=res;S.resKey=key;if(S.view==='proj'&&S.tab==='mix')renderMix();if(queued){queued=false;requestSolve()}})}
+function solveGuess(){const p=proj();const pk=payload(p).filter(x=>S.guess.has(x.id));if(!pk.length||!S.sample){S.guessRes=null;return}const key=curKey()+[...S.guess].join();
+ ask({type:'solve',paints:pk,rgb:S.sample.rgb.slice()}).then(res=>{if(curKey()+[...S.guess].join()!==key)return;S.guessRes=res;if(S.tab==='mix')renderMix()})}
+
+/* ---------- formatting ---------- */
+const match=d=>d<=2?'Very close':d<=5?'Close':d<=10?'Rough':'Out of reach';
+function ratio(parts){const mn=Math.min(...parts.map(p=>p.f));return parts.map(p=>{const n=p.f/mn;return{...p,n:n<5?Math.round(n*2)/2:Math.round(n)}})}
+const num=n=>String(n).replace(/\.5$/,'½');
+const partsWord=n=>n===1?'1 part':num(n)+' parts';
+const ratioText=b=>ratio(b.parts).map(p=>num(p.n)+' '+nameOf(p.id,p.name)).join(' : ');
+function recipeHTML(b,mark){return`<ol class="rec">${ratio(b.parts).map(p=>{const c=hexOf(p.id,p.hex),src=srcOf(p.id);return`<li><span class="sw" style="--c:${c}"></span><span class="nm">${esc(nameOf(p.id,p.name))}${mark&&mark.has(p.id)?' <span class="ok" title="You picked this">✓</span>':''}${src?`<small>${esc(src)}</small>`:''}</span><span class="pt">${partsWord(p.n)}</span><span class="bar"><i style="width:${(p.f*100).toFixed(1)}%;background:${c}"></i></span>${p.f<0.05?'<span class="tiny">Tiny amount: add it a little at a time.</span>':''}</li>`}).join('')}</ol>`}
+const spotHTML=()=>`<div class="row"><span class="lab">Spot size</span><div class="seg">${['Fine','Medium','Broad'].map((t,i)=>`<button data-act="spot" data-v="${i}" aria-pressed="${S.spot===i}">${t}</button>`).join('')}</div></div>`;
+const fmtDate=t=>t?new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
+
+/* ---------- toast & sheet ---------- */
+let tt=0;
+function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button>Undo</button>':''}`;t.hidden=false;clearTimeout(tt);
+ if(undo)t.querySelector('button').onclick=()=>{undo();t.hidden=true};tt=setTimeout(()=>t.hidden=true,undo?6000:3500)}
+let sheetFn=null;
+function openSheet(html,fn){$('#sheetBox').innerHTML=html;sheetFn=fn;$('#sheet').hidden=false;const f=$('#sheetBox input:not([type=file]):not([type=color])');if(f&&matchMedia('(pointer:fine)').matches)f.focus()}
+function closeSheet(){$('#sheet').hidden=true;sheetFn=null;$('#sheetBox').innerHTML=''}
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')return closeSheet();const b=e.target.closest('[data-act]');if(!b)return;if(b.dataset.act==='close')return closeSheet();sheetFn&&sheetFn(b.dataset.act,b,e)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+
+/* ---------- example project ---------- */
+function makeExample(){const c=document.createElement('canvas');c.width=1200;c.height=900;const x=c.getContext('2d');let g;
+ g=x.createLinearGradient(0,0,0,610);g.addColorStop(0,'#566472');g.addColorStop(1,'#aaa396');x.fillStyle=g;x.fillRect(0,0,1200,610);
+ g=x.createRadialGradient(240,110,20,240,110,760);g.addColorStop(0,'rgba(255,232,196,.5)');g.addColorStop(1,'rgba(255,232,196,0)');x.fillStyle=g;x.fillRect(0,0,1200,610);
+ g=x.createLinearGradient(0,600,0,900);g.addColorStop(0,'#9c6c42');g.addColorStop(1,'#46291a');x.fillStyle=g;x.fillRect(0,600,1200,300);x.fillStyle='#c48d58';x.fillRect(0,598,1200,7);
+ const sh=(cx,cy,rx,ry)=>{x.save();x.translate(cx,cy);x.scale(1,ry/rx);const s=x.createRadialGradient(0,0,0,0,0,rx);s.addColorStop(0,'rgba(28,14,6,.6)');s.addColorStop(1,'rgba(28,14,6,0)');x.fillStyle=s;x.beginPath();x.arc(0,0,rx,0,7);x.fill();x.restore()};
+ sh(400,705,270,48);sh(800,722,160,32);sh(1030,716,150,34);
+ g=x.createLinearGradient(130,0,590,0);g.addColorStop(0,'#1b3775');g.addColorStop(.33,'#4272c6');g.addColorStop(1,'#11265a');x.fillStyle=g;
+ x.beginPath();x.moveTo(130,540);x.bezierCurveTo(140,690,300,706,360,706);x.bezierCurveTo(420,706,580,690,590,540);x.closePath();x.fill();
+ x.fillStyle='#0f2149';x.beginPath();x.ellipse(360,540,230,58,0,0,7);x.fill();x.lineWidth=8;x.strokeStyle='#7099dc';x.beginPath();x.ellipse(360,540,226,55,0,0,7);x.stroke();
+ const fr=(cx,cy,rx,ry,st)=>{g=x.createRadialGradient(cx-rx*.35,cy-ry*.4,rx*.08,cx,cy,rx*1.1);st.forEach(([o,c])=>g.addColorStop(o,c));x.fillStyle=g;x.beginPath();x.ellipse(cx,cy,rx,ry,0,0,7);x.fill()};
+ fr(800,652,118,78,[[0,'#fff5b2'],[.35,'#f2cd27'],[1,'#a07406']]);
+ fr(1030,612,112,108,[[0,'#ff8b70'],[.35,'#d1262a'],[1,'#4b0a10']]);
+ x.save();x.translate(1082,505);x.rotate(-0.5);g=x.createLinearGradient(-60,0,60,0);g.addColorStop(0,'#78a844');g.addColorStop(1,'#2d561b');x.fillStyle=g;x.beginPath();x.ellipse(0,0,62,22,0,0,7);x.fill();x.restore();
+ x.strokeStyle='#4a3218';x.lineWidth=8;x.lineCap='round';x.beginPath();x.moveTo(1030,512);x.quadraticCurveTo(1036,488,1050,476);x.stroke();
+ x.fillStyle='rgba(255,255,255,.5)';x.beginPath();x.ellipse(985,560,20,11,-.5,0,7);x.fill();
+ return c}
+const exCanvas=makeExample();
+const EXAMPLE={id:'example',sample:true,name:'Example: still life',w:1200,h:900,paints:null,pins:[],created:0,updated:0,thumbUrl:(()=>{const c=document.createElement('canvas');c.width=360;c.height=270;c.getContext('2d').drawImage(exCanvas,0,0,360,270);return c.toDataURL('image/jpeg',.8)})()};
+
+/* ---------- images ---------- */
+function loadImg(url){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url})}
+function scaleTo(img,max){const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,k=Math.min(1,max/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);return c}
+function prepSrc(c){return{cv:c,w:c.width,h:c.height,data:c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,c.width,c.height)}}
+const toBlob=(c,q)=>new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('encode')),'image/jpeg',q));
+async function srcFor(p){if(imgCache.has(p.id))return imgCache.get(p.id);let c;
+ if(p.sample)c=exCanvas;else{const o=await dbGet('photos','f:'+p.id);if(!o)throw new Error('photo');const u=URL.createObjectURL(unpack(o));c=scaleTo(await loadImg(u),1600);URL.revokeObjectURL(u)}
+ const s=prepSrc(c);imgCache.set(p.id,s);return s}
+const thumbSrc=p=>p.thumbUrl||thumbs.get(p.id)||'';
+
+/* ---------- views ---------- */
+function show(v){if((v==='paints'||v==='learn')&&S.view!==v&&S.view!=='paints'&&S.view!=='learn')S.prev=S.view;S.view=v;
+ for(const[id,n]of[['home','home'],['proj','proj'],['paintsV','paints'],['learnV','learn']])$('#'+id).hidden=v!==n;
+ if(v==='home')renderHome();if(v==='paints')renderInv();if(v==='learn')renderLearn();if(v==='proj'){renderPanel();sizeCanvas()}}
+const goBack=()=>show(S.prev==='proj'&&proj()?'proj':'home');
+
+/* ---------- home ---------- */
+function renderShelf(){$('#shelf').innerHTML=inv().map(p=>`<span class="sw" style="--c:${hx(p.hex)}" title="${esc(p.name)}"></span>`).join('')}
+function renderHome(){renderShelf();
+ const st={loading:'Opening your saved projects…',device:'Projects, photos and paints are saved on this device only. Use Backup to keep a copy or move them to your other device.',none:'This browser is not letting the app save, so anything added is lost when the page closes. Private browsing can cause this.'};
+ $('#status').textContent=st[S.mode]||'';
+ $('#cards').innerHTML=`<label class="card new" style="cursor:pointer"><span class="ph">+</span><span class="meta"><b>New project</b><small>Choose a photo from your library, or take one</small></span><input type="file" accept="image/*" id="newFile" hidden></label>`+
+ projects().map(p=>`<div class="card${p.uploading?' busy':''}"><button class="open" data-pid="${esc(p.id)}">${thumbSrc(p)?`<img class="ph" alt="" src="${esc(thumbSrc(p))}">`:'<span class="ph"></span>'}<span class="meta"><b>${esc(p.name)}</b><small>${p.uploading?'Saving photo…':`${ppaints(p).length} paints, ${p.pins.length} saved ${p.pins.length===1?'mix':'mixes'}${p.updated?', '+fmtDate(p.updated):''}`}</small></span></button>${p.sample?'<div class="cf"><span class="small" style="padding:10px 8px">Example</span></div>':`<div class="cf"><button class="btn ghost" data-del="${esc(p.id)}">Delete</button></div>`}</div>`).join('')}
+$('#cards').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d)return deleteSheet(projects().find(p=>p.id===d.dataset.del));const b=e.target.closest('[data-pid]');if(b)openProject(b.dataset.pid)});
+$('#cards').addEventListener('change',e=>{if(e.target.id==='newFile'&&e.target.files[0]){newProjectSheet(e.target.files[0]);e.target.value=''}});
+$('#toPaints').onclick=()=>show('paints');
+$('#toLearn').onclick=()=>show('learn');
+
+function deleteSheet(p){if(!p)return;openSheet(`<h2>Delete “${esc(p.name)}”?</h2><p>This removes the project, its photo and its ${p.pins.length} saved ${p.pins.length===1?'mix':'mixes'} from this device. It cannot be undone. Your paint list, your other device and any backup files are not affected.</p><div class="acts"><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="del" style="background:#b3261e;border-color:#b3261e">Delete project</button></div>`,
+ act=>{if(act!=='del')return;closeSheet();store=store.filter(x=>x.id!==p.id);imgCache.delete(p.id);const tu=thumbs.get(p.id);if(tu&&tu.startsWith('blob:'))URL.revokeObjectURL(tu);thumbs.delete(p.id);if(S.pid===p.id){S.pid=null;hideLoupe()}show('home');
+  if(idb)Promise.all([dbDel('projects',p.id),dbDel('photos','f:'+p.id),dbDel('photos','t:'+p.id)]).catch(saveErr);toast('Project deleted')})}
+function newProjectSheet(file){const n=projects().filter(p=>!p.sample).length+1;
+ openSheet(`<h2>New project</h2><label class="fld">Project name<input id="npn" value="Project ${n}" maxlength="80"></label><p class="small" style="margin:0 0 4px">The photo is reduced to 1600 pixels on its longest side, which is plenty for reading colours.</p><div class="acts"><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="create">Create</button></div>`,
+ async act=>{if(act!=='create')return;const name=($('#npn').value.trim()||'Untitled').slice(0,80);closeSheet();await createProject(file,name)})}
+async function createProject(file,name){let img;const u=URL.createObjectURL(file);
+ try{img=await loadImg(u)}catch(e){toast('That file could not be opened as a photo. Try a JPEG or PNG.');return}
+ const full=scaleTo(img,1600),th=scaleTo(img,480);URL.revokeObjectURL(u);
+ const p={id:'p'+rid(),name,photo:null,thumb:null,w:full.width,h:full.height,paints:null,pins:[],created:Date.now(),updated:Date.now(),thumbUrl:th.toDataURL('image/jpeg',.8)};
+ imgCache.set(p.id,prepSrc(full));thumbs.set(p.id,p.thumbUrl);delete p.thumbUrl;store.push(p);openProject(p.id);
+ if(idb){try{const[fb,tb]=await Promise.all([toBlob(full,.88),toBlob(th,.8)]);await dbPut('photos','f:'+p.id,await packBlob(fb));await dbPut('photos','t:'+p.id,await packBlob(tb));await dbPut('projects',p.id,body(p));askPersist()}catch(e){saveErr(e)}}}
+
+/* ---------- my paints ---------- */
+function renderInv(){const l=inv();
+ $('#invList').innerHTML=(S.paints?'':'<p class="note">This is an example starter set. Remove the paints you do not own and add your own from the Liquitex and Winsor & Newton ranges; the list is saved as soon as you change it.</p>')+
+ (l.length?`<ul class="inv">${l.map(p=>`<li><span class="sw big" style="--c:${hx(p.hex)}"></span><span class="nm"><b>${esc(p.name)}</b><small>${p.src?esc(p.src)+', ':''}${nearTs(p.ts)[0].toLowerCase()} tinting strength</small></span><button class="btn" data-act="edit" data-id="${esc(p.id)}">Edit</button></li>`).join('')}</ul>`:'<p class="mut">No paints yet. Use Add paints to find the tubes you own.</p>')+
+ `<p class="tip">Swatch colours are estimates from each paint's name and pigments, so brands and batches will differ a little. For closer matches, paint a dab of each colour, photograph it in daylight, then use Edit and Pick colour from a photo.</p>`}
+$('#invList').addEventListener('click',e=>{const b=e.target.closest('[data-act=edit]');if(b)paintSheet(inv().find(p=>p.id===b.dataset.id))});
+$('#pback').onclick=goBack;$('#lback').onclick=goBack;
+$('#addPaint').onclick=()=>catalogueSheet();
+function catalogueSheet(){let q='',brand='All',range='All',limit=60;
+ const brands=['All','Liquitex','Winsor & Newton','Generic'];
+ const ranges=()=>brand==='All'?[]:['All',...new Set(ALLP.filter(p=>p.b===brand).map(p=>p.r))];
+ const draw=()=>{const own=new Set(inv().map(p=>p.id));const toks=norm(q).split(' ').filter(Boolean);
+  let l=ALLP.filter(p=>(brand==='All'||p.b===brand)&&(range==='All'||p.r===range)&&toks.every(t=>p.key.includes(t)));
+  if(toks.length){const q0=norm(q);l=l.map(p=>({p,s:(norm(p.name)===q0?0:norm(p.name).startsWith(q0)?1:2)})).sort((a,b)=>a.s-b.s).map(x=>x.p)}
+  $('#pchips2').innerHTML=ranges().map(r=>`<button data-act="rg" data-v="${esc(r)}" aria-pressed="${r===range}">${esc(r==='All'?'All ranges':r)}</button>`).join('');
+  $('#pcount').textContent=`${l.length} ${l.length===1?'paint':'paints'}${q?' match':''}`;
+  $('#plist').innerHTML=l.slice(0,limit).map(p=>`<li><span class="sw big" style="--c:${p.hex}"></span><span class="nm"><b>${esc(p.name)}</b><small>${esc(p.src||'Generic colour')}</small></span>${own.has(p.id)?'<button class="btn" disabled>Added</button>':`<button class="btn" data-act="addp" data-id="${esc(p.id)}">Add</button>`}</li>`).join('')+(l.length>limit?`<li style="border:0"><button class="btn" data-act="more">Show ${Math.min(60,l.length-limit)} more</button></li>`:'')+(l.length?'':'<li class="mut" style="border:0">No paints match. Check the spelling, or use Custom colour.</li>')};
+ openSheet(`<h2>Add paints</h2><label class="fld">Search by name<input id="pq" type="search" placeholder="e.g. burnt sienna, or ultramarine galeria" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+ <div class="chips" id="pchips">${brands.map(b=>`<button data-act="br" data-v="${esc(b)}" aria-pressed="${b===brand}">${esc(b==='All'?'All brands':b)}</button>`).join('')}</div><div class="chips" id="pchips2"></div>
+ <p class="small" id="pcount" style="margin:0 0 4px"></p><ul class="inv" id="plist"></ul>
+ <p class="tip">Lists cover Liquitex Heavy Body, Soft Body, Basics, Basics Fluid and Acrylic Gouache, and Winsor & Newton Professional Acrylic and Galeria. Swatch colours are estimates.</p>
+ <div class="acts"><button class="btn" data-act="custom">Custom colour…</button><span class="sp"></span><button class="btn pri" data-act="close">Done</button></div>`,
+ (act,b)=>{if(act==='custom')return paintSheet(null);
+  if(act==='br'){brand=b.dataset.v;range='All';limit=60;$('#pchips').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()}
+  if(act==='rg'){range=b.dataset.v;limit=60;draw()}
+  if(act==='more'){limit+=60;draw()}
+  if(act==='addp'){const p=BYID.get(b.dataset.id);setInv([...inv(),{id:p.id,name:p.name,hex:p.hex,ts:p.ts,src:p.src}]);b.outerHTML='<button class="btn" disabled>Added</button>';toast(p.name+(p.src?' ('+p.src+')':'')+' added')}});
+ draw();$('#pq').oninput=e=>{q=e.target.value;limit=60;draw()}}
+function paintSheet(paint){const isNew=!paint;const p=paint?{...paint}:{id:'c'+rid(),name:'',hex:'#7f7f7f',ts:1,src:''};let ts=nearTs(p.ts)[1];if(!isNew&&Math.abs(ts-p.ts)>0.01)ts=p.ts;
+ openSheet(`<h2>${isNew?'Custom paint':'Edit paint'}</h2>${p.src?`<p class="small" style="margin:-6px 0 14px">${esc(p.src)}</p>`:''}
+ <label class="fld">Name<input id="pn" value="${esc(p.name)}" placeholder="e.g. Cadmium Red Light Hue" maxlength="60"></label>
+ <div class="fld">Colour<div class="crow"><input id="pc" type="color" value="${hx(p.hex)}" aria-label="Colour picker"><input id="ph" value="${hx(p.hex)}" maxlength="7" autocapitalize="off" spellcheck="false" aria-label="Hex colour"></div></div>
+ <div class="fld">Tinting strength<div class="seg" id="ps" style="flex-wrap:wrap">${STRENGTHS.map(([t,v])=>`<button data-act="ts" data-v="${v}" aria-pressed="${nearTs(ts)[1]===v}">${t}</button>`).join('')}</div><small>How much a small amount changes white. Phthalos and blacks are very strong; earths and pale colours are gentle.</small></div>
+ <div class="fld">Match a real swatch<label class="btn" style="align-self:flex-start;cursor:pointer">Pick colour from a photo<input type="file" accept="image/*" id="pf" hidden></label><canvas id="pcv" class="pcv" hidden></canvas><small>Photograph a dab of this paint in daylight, then tap the dab.</small></div>
+ <div class="acts">${isNew?'':'<button class="btn danger" data-act="del">Remove</button>'}<span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="save">Save</button></div>`,
+ (act,b)=>{if(act==='ts'){ts=+b.dataset.v;$('#ps').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))}
+  if(act==='save'){const name=$('#pn').value.trim();if(!name){$('#pn').focus();return toast('Give the paint a name.')}const np={id:p.id,name:name.slice(0,60),hex:hx($('#ph').value),ts,src:p.src||''};const l=inv();const i=l.findIndex(x=>x.id===p.id);if(i>=0)l[i]=np;else l.push(np);setInv([...l]);closeSheet()}
+  if(act==='del'){const l=inv();const i=l.findIndex(x=>x.id===p.id);const old=[...l];l.splice(i,1);setInv([...l]);closeSheet();toast(p.name+' removed',()=>setInv(old))}});
+ const pc=$('#pc'),ph=$('#ph');pc.oninput=()=>ph.value=pc.value;ph.oninput=()=>{if(/^#[0-9a-f]{6}$/i.test(ph.value))pc.value=ph.value.toLowerCase()};
+ $('#pf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);try{const c=scaleTo(await loadImg(u),900);const cv=$('#pcv');cv.width=c.width;cv.height=c.height;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0);cv.hidden=false;
+  cv.onpointerdown=ev=>{const r=cv.getBoundingClientRect();const ix=(ev.clientX-r.left)*cv.width/r.width,iy=(ev.clientY-r.top)*cv.height/r.height;const rgb=avg({w:cv.width,h:cv.height,data:x.getImageData(0,0,cv.width,cv.height)},ix,iy,6);const h=H.rgbHex(rgb);pc.value=h;ph.value=h;x.drawImage(c,0,0);x.lineWidth=3;x.strokeStyle='#fff';x.beginPath();x.arc(ix,iy,9,0,7);x.stroke()}}catch(_){toast('That photo could not be opened.')}URL.revokeObjectURL(u)}}
+
+/* ---------- learn ---------- */
+const L={};
+const chromaWord=hex=>reading(H.hexRgb(hex)).cl;
+function pickByHue(list,deg){let best=null,bd=1e9;for(const p of list){const r=reading(H.hexRgb(p.hex));if(r.rel<0.3)continue;const d=Math.abs(((r.deg-deg+540)%360)-180);if(d<bd){bd=d;best=p}}return best}
+const findPaint=(list,re)=>list.find(p=>re.test(p.name));
+function renderLearn(){const l=inv();const byId=new Map(l.map(p=>[p.id,p]));
+ if(!L.la||!byId.has(L.la))L.la=(pickByHue(l,260)||l[0]||{}).id;if(!L.lb||!byId.has(L.lb))L.lb=(pickByHue(l,100)||l[1]||l[0]||{}).id;
+ if(!L.lv||!byId.has(L.lv))L.lv=(pickByHue(l,28)||l[0]||{}).id;if(!L.lc||!byId.has(L.lc))L.lc=(pickByHue(l,45)||pickByHue(l,28)||l[0]||{}).id;
+ const opts=sel=>l.map(p=>`<option value="${esc(p.id)}"${p.id===sel?' selected':''}>${esc(p.name)}${p.src?' ('+esc(p.src)+')':''}</option>`).join('');
+ for(const k of['la','lb','lv','lc'])$('#'+k).innerHTML=opts(L[k]);
+ drawWheel(l);drawMixTwo(byId);drawVScale(l);drawLadders(l,byId);drawChroma(l,byId)}
+for(const k of['la','lb','lv','lc'])$('#'+k).onchange=e=>{L[k]=e.target.value;renderLearn()};
+document.querySelector('.props').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();const t=document.getElementById(a.getAttribute('href').slice(1));if(t)t.scrollIntoView({behavior:'smooth',block:'start'})});
+function drawWheel(l){const s=$('#wheel'),c=180,R=132;const pos=d=>{const a=(d-100)*Math.PI/180;return[Math.sin(a),-Math.cos(a)]};
+ let h=`<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#e1e4e2"/><circle cx="${c}" cy="${c}" r="${R/2}" fill="none" stroke="#eef0ef"/>`;
+ for(const[d,t]of[[27,'Red'],[52,'Orange'],[100,'Yellow'],[150,'Green'],[200,'Blue-green'],[258,'Blue'],[312,'Violet']]){const[x,y]=pos(d);h+=`<text x="${(c+x*(R+22)).toFixed(1)}" y="${(c+y*(R+22)+4).toFixed(1)}" text-anchor="middle">${t}</text>`}
+ h+=l.map(p=>{const r=reading(H.hexRgb(p.hex)),[x,y]=pos(r.deg),rr=8+r.rel*(R-8);return`<rect data-n="${esc(p.name)}" x="${(c+x*rr-9).toFixed(1)}" y="${(c+y*rr-9).toFixed(1)}" width="18" height="18" rx="3" fill="${hx(p.hex)}" stroke="rgba(0,0,0,.25)" style="cursor:pointer"><title>${esc(p.name)}</title></rect>`}).join('');
+ s.innerHTML=h}
+$('#wheel').addEventListener('click',e=>{const n=e.target.getAttribute&&e.target.getAttribute('data-n');if(n){const p=inv().find(x=>x.name===n);const r=reading(H.hexRgb(p.hex));$('#wcap').innerHTML=`<b>${esc(n)}</b>: ${r.fam.toLowerCase()}, value ${r.v.toFixed(1)}, ${r.cl.toLowerCase()}. Paints sit around the wheel by hue; the closer to the centre, the greyer the paint.`}});
+const stripHTML=cells=>cells.map(([hex,lab])=>`<div style="min-width:0"><div style="background:${hex}"></div><span>${esc(lab)}</span></div>`).join('');
+function drawMixTwo(byId){const A=byId.get(L.la),B=byId.get(L.lb);if(!A||!B)return;const ts=[0,.125,.25,.375,.5,.625,.75,.875,1];
+ const cells=ts.map(t=>[t===0?hx(A.hex):t===1?hx(B.hex):H.mixHex([A,B],[1-t,t]),t===0?'A':t===1?'B':Math.round((1-t)*8)+':'+Math.round(t*8)]);
+ $('#lmix').innerHTML=stripHTML(cells);const mid=reading(H.hexRgb(cells[4][0])),ra=reading(H.hexRgb(A.hex)),rb=reading(H.hexRgb(B.hex));
+ $('#lmixcap').textContent=`A is ${A.name} (${ra.fam.toLowerCase()}), B is ${B.name} (${rb.fam.toLowerCase()}). An equal mix comes out ${mid.fam.toLowerCase()}, ${mid.cl.toLowerCase()}, value ${mid.v.toFixed(1)}. Ratios are parts of A to parts of B.`}
+function drawVScale(l){const items=l.map(p=>({p,v:H.value(H.hexRgb(p.hex))})).sort((a,b)=>a.v-b.v);const rows=[];
+ for(const it of items){let r=0;while(rows[r]!=null&&it.v-rows[r]<0.45)r++;rows[r]=it.v;it.r=r}
+ const nr=Math.max(1,rows.length);$('#vscale').innerHTML=`<div class="chipsrow" style="--h:${nr*23}px">${items.map(it=>`<span class="sw" title="${esc(it.p.name)}: ${it.v.toFixed(1)}" style="--c:${hx(it.p.hex)};left:${clamp(it.v/10*100*10/11+100/22,2,98)}%;bottom:${it.r*23}px"></span>`).join('')}</div><div class="grey" style="margin-top:4px">${VCELLS.map(c=>`<span style="background:${c}"></span>`).join('')}</div><div class="nums">${VCELLS.map((_,i)=>`<span>${i}</span>`).join('')}</div><p class="small" style="margin:8px 0 0">Each swatch sits at its own value straight from the tube. Values of 0 to 10 are approximate.</p>`}
+function helper(l,re,id){return findPaint(l,re)||{...preset(id),generic:true}}
+function drawLadders(l,byId){const A=byId.get(L.lv);if(!A)return;const W=helper(l,/^(titanium|mixing) white/i,'titanium-white'),K=helper(l,/(mars|ivory|lamp) black/i,'mars-black'),U=helper(l,/burnt umber/i,'burnt-umber');
+ const ra=reading(H.hexRgb(A.hex));const comp=pickByHue(l.filter(p=>p.id!==A.id),(ra.deg+180)%360);
+ const lad=(B,fr)=>fr.map(t=>{const h=t===0?hx(A.hex):H.mixHex([A,B],[1-t,t]);return[h,'Value '+H.value(H.hexRgb(h)).toFixed(1)]});
+ const row=(title,B,fr)=>`<p class="slab">${title}${B.generic?' (not in your paints; shown for comparison)':''}</p><div class="strip">${stripHTML(lad(B,fr))}</div>`;
+ $('#ladders').innerHTML=row('With '+W.name+': tints',W,[0,.25,.5,.7,.85,.94])+row('With '+K.name+': shades',K,[0,.08,.16,.28,.42,.6])+row('With '+U.name,U,[0,.12,.25,.4,.55,.7])+(comp?row('With '+comp.name+', its nearest complement in your paints',comp,[0,.12,.25,.4,.55,.7]):'')+
+ `<p class="small" style="margin:10px 0 0">Compare the shades row with the others: black lowers value fastest, but watch what it does to the hue.</p>`}
+function drawChroma(l,byId){const A=byId.get(L.lc);if(!A)return;const ra=reading(H.hexRgb(A.hex));const C=pickByHue(l.filter(p=>p.id!==A.id),(ra.deg+180)%360);
+ if(!C){$('#lchroma').innerHTML='';$('#lchromacap').textContent='Add a few more paints across the wheel to see this demonstration.';return}
+ const rc=reading(H.hexRgb(C.hex));const fr=[0,.06,.12,.2,.3,.42,.55];const cells=fr.map(t=>{const h=t===0?hx(A.hex):H.mixHex([A,C],[1-t,t]);return[h,chromaWord(h)]});
+ $('#lchroma').innerHTML=stripHTML(cells);const off=Math.abs(((rc.deg-(ra.deg+180)+540)%360)-180);
+ $('#lchromacap').textContent=`${A.name} (${ra.fam.toLowerCase()}) with increasing amounts of ${C.name} (${rc.fam.toLowerCase()})${off>45?', the closest thing to its complement in your paints; a truer complement would grey it more evenly':', its nearest complement in your paints'}. Labels show chroma. Notice that a small amount mutes the colour long before it changes family.`}
+
+/* ---------- project view ---------- */
+async function openProject(id){S.pid=id;const p=proj();if(!p)return;S.sample=null;S.res=null;S.resKey='';S.sug=null;S.pal=null;S.sel=-1;S.vmode='photo';S.tab='mix';resetGuess();cur.src=null;cur.vals=null;cur.map=null;V.fitted=true;
+ $('#pname').textContent=p.name;$('#hint').hidden=false;syncSeg();show('proj');draw();
+ try{const s=await srcFor(p);if(S.pid!==id)return;cur.src=s;fit();draw();
+  if(p.sample&&!S.sample){S.sample={x:800/1200,y:640/900,rgb:avg(s,800,640,spotR())};$('#hint').hidden=true;requestSolve();renderPanel();draw()}}
+ catch(e){toast('The photo for this project could not be loaded.')}}
+function resetGuess(){S.guess=new Set();S.revealed=false;S.guessRes=null}
+$('#back').onclick=()=>{hideLoupe();show('home')};
+const projSheet=()=>{const p=proj();if(!p)return;if(p.sample)return toast('The example cannot be renamed or deleted. Start a new project with your own photo.');
+ openSheet(`<h2>Project</h2><label class="fld">Name<input id="prn" value="${esc(p.name)}" maxlength="80"></label><div class="acts"><button class="btn danger" data-act="pdel">Delete project…</button><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="psave">Save</button></div>`,
+ act=>{if(act==='psave'){p.name=($('#prn').value.trim()||'Untitled').slice(0,80);$('#pname').textContent=p.name;saveProject(p);closeSheet()}if(act==='pdel')deleteSheet(p)})};
+$('#pname').onclick=projSheet;$('#popts').onclick=projSheet;
+$('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;S.tab=b.dataset.tab;renderPanel()};
+$('#vseg').onclick=e=>{const b=e.target.closest('[data-vm]');if(!b)return;setView(b.dataset.vm)};
+$('#fit').onclick=()=>{fit();draw()};
+function syncSeg(){$('#vseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.vm===S.vmode));$('#tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===S.tab))}
+function setView(v){S.vmode=v;syncSeg();if(v==='map'&&!S.pal&&!S.palBusy)runPalette();draw()}
+function renderPanel(){syncSeg();const p=proj();if(!p)return;({mix:renderMix,pal:renderPal,saved:renderSaved,pp:renderPP})[S.tab]()}
+function renderMix(){const b=$('#pbody'),p=proj();if(!p)return;
+ const tg=`<label class="tgl"><span><b style="font-weight:500">Practice</b><small>Guess the paints yourself before the mix is shown</small></span><input type="checkbox" data-pr="1"${S.practice?' checked':''}></label>`;
+ if(!S.sample){b.innerHTML=tg+`<div class="empty"><p><b style="font-weight:500">Touch the photo and drag.</b> The spot under your finger is read as hue, value and chroma, and the mix appears here using the paints switched on for this project.</p><p class="mut">Pinch with two fingers to zoom and move around. A loupe above your finger shows exactly which spot is being read.</p></div>${spotHTML()}`;return}
+ const th=H.rgbHex(S.sample.rgb),r=S.res,best=r&&r.best,stale=!r||S.resKey!==curKey(),n=ppaints(p).length,hide=S.practice&&!S.revealed;
+ let h=tg+`<div class="cmp"><div><div class="split" style="--a:${th};--b:${best&&!hide?best.hex:th}"></div><div class="lbls"><span>Photo</span><span>${hide?'':'Your mix'}</span></div></div>${readHTML(S.sample.rgb)}</div>`;
+ if(!n)h+=`<p class="warn">No paints are switched on for this project. Open the Paints tab to choose some.</p>`;
+ else if(hide){h+=`<div class="recw"><h3>Which paints would you use?</h3><p class="small" style="margin:0">Think hue first, then value, then chroma. Tap your choices, then reveal.</p><div class="picks">${ppaints(p).map(x=>`<button data-act="gpick" data-id="${esc(x.id)}" aria-pressed="${S.guess.has(x.id)}"><span class="sw" style="--c:${hx(x.hex)}"></span>${esc(x.name)}</button>`).join('')}</div><div class="acts"><button class="btn pri" data-act="reveal">Reveal the mix</button></div></div>`}
+ else if(best){if(S.practice&&S.guess.size){const g=S.guessRes&&S.guessRes.best;h+=`<div class="guess">${g?`<div class="split" style="--a:${th};--b:${g.hex}"></div><div><b style="font-weight:500">Your paints: ${match(g.dE).toLowerCase()} match</b><div class="small">${esc(ratioText(g))}</div></div>`:'<span class="small">Working out the best mix from your choices…</span>'}</div>`}
+  h+=`<div class="recw${stale?' stale':''}"><p class="mq" style="margin:0 0 12px"><b style="font-weight:500">${match(best.dE)}</b> match <small>(difference ${best.dE.toFixed(1)})</small></p><h3>Mix</h3><p class="ratio">${esc(ratioText(best))}</p>${recipeHTML(best,S.practice?S.guess:null)}${r.alt&&r.alt.dE<=6?`<p class="alt">Fewer paints: ${esc(ratioText(r.alt))} (${match(r.alt.dE).toLowerCase()} match)</p>`:''}</div>
+  <div class="acts"><button class="btn pri" data-act="save">Save mix</button>${best.dE>5?'<button class="btn" data-act="sug">Which paint would help?</button>':''}</div>`;
+  if(S.sug&&S.sug.key===th){h+=S.sug.list===null?'<p class="mut">Checking other paints…</p>':S.sug.list.length?`<ul class="sug">${S.sug.list.map(s=>{const own=inv().some(x=>x.id===s.id);const pr=BYID.get(s.id);return`<li><span class="sw" style="--c:${hexOf(s.id)}"></span><span class="t"><b style="font-weight:500">${esc(nameOf(s.id))}</b>${pr&&pr.src&&!own?' <span class="small">'+esc(pr.src)+'</span>':''} would make this a ${match(s.dE).toLowerCase()} match${own?' (you own it)':''}</span><button class="btn" data-act="sugadd" data-id="${esc(s.id)}">${own?'Use in project':'Add to my paints'}</button></li>`}).join('')}</ul>`:'<p class="mut">No single extra paint improves this much. The colour may sit outside what acrylics can mix, or need a glaze.</p>'}}
+ else h+=`<p class="mut" style="margin-top:16px">Working out the mix…</p>`;
+ b.innerHTML=h+spotHTML()+`<p class="tip">Acrylics dry slightly darker than they look wet, so mix a touch lighter than the target. Mixes are estimates from a paint-mixing model; test on scrap paper first.</p>`}
+function renderPal(){const b=$('#pbody'),p=proj();const pal=S.pal;
+ let h=`<p class="mut" style="margin:0">Splits the photo into its main colour areas and gives a mix for each, lightest first. Tap one to see where it sits on the map.</p><div class="row"><div class="seg">${[6,9,12].map(k=>`<button data-act="k" data-v="${k}" aria-pressed="${S.k===k}">${k} colours</button>`).join('')}</div><button class="btn pri" data-act="run"${S.palBusy?' disabled':''}>${pal?'Recalculate':'Break down photo'}</button></div>`;
+ if(S.palBusy)h+='<p class="mut">Working out mixes…</p>';
+ if(pal&&!ppaints(p).length)h+=`<p class="warn">No paints are switched on for this project, so only the colours are shown.</p>`;
+ if(pal)h+=`<ol class="pal">${pal.clusters.map((c,i)=>{const bst=c.res&&c.res.best,t=H.rgbHex(c.rgb);return`<li class="${S.sel===i?'on':''}"><button class="pr" data-act="sel" data-i="${i}"><span class="split2" style="--a:${t};--b:${bst?bst.hex:t}"></span><span class="pt2"><b>${Math.round(c.share*100)}% of the photo</b><small>${bst?esc(ratioText(bst)):'No mix'}</small></span></button>${bst?`<button class="btn" data-act="palsave" data-i="${i}">Save</button>`:''}${S.sel===i&&bst?`<div class="det"><p class="mq" style="margin-top:0"><b style="font-weight:500">${match(bst.dE)}</b> match</p>${recipeHTML(bst)}</div>`:''}</li>`}).join('')}</ol>`;
+ b.innerHTML=h}
+function renderSaved(){const b=$('#pbody'),p=proj();
+ b.innerHTML=p.pins.length?`<ol class="pal">${p.pins.map((m,i)=>`<li><button class="pr" data-act="go" data-i="${i}"><span class="num">${i+1}</span><span class="split2" style="--a:${H.rgbHex(m.rgb)};--b:${hx(m.hex)}"></span><span class="pt2"><b>${esc(m.name)}</b><small>${m.parts?esc(ratioText(m)):''}</small></span></button><button class="btn" data-act="ren" data-i="${i}">Rename</button><button class="btn danger" data-act="delpin" data-i="${i}" aria-label="Delete ${esc(m.name)}">Delete</button></li>`).join('')}</ol>`:`<div class="empty"><p><b style="font-weight:500">No saved mixes yet.</b></p><p class="mut">Use Save mix on the Mix tab, or Save beside a colour on the Palette tab. Saved spots are numbered on the photo.</p></div>`}
+function renderPP(){const b=$('#pbody'),p=proj(),all=inv(),on=new Set(ppaints(p).map(x=>x.id));
+ b.innerHTML=`<p style="margin:0"><b style="font-weight:500">${on.size} of ${all.length} paints in use</b> for this project.</p><div class="row" style="margin-top:8px"><button class="btn" data-act="allp">Use all</button><button class="btn" data-act="gop">Edit my paints</button></div><ul class="plist">${all.map(x=>`<li><label class="chk"><input type="checkbox" data-tp="${esc(x.id)}"${on.has(x.id)?' checked':''}><span class="sw" style="--c:${hx(x.hex)}"></span><span>${esc(x.name)}${x.src?`<small>${esc(x.src)}</small>`:''}</span></label></li>`).join('')}</ul><p class="tip">Switching paints off limits every mix in this project to the paints you plan to put on your palette.</p>`}
+$('#pbody').addEventListener('change',e=>{if(e.target.dataset.pr){S.practice=e.target.checked;try{localStorage.setItem('pp-practice',S.practice?'1':'0')}catch(_){}resetGuess();renderMix();return}
+ const id=e.target.dataset.tp;if(!id)return;const p=proj();const ids=new Set(p.paints||inv().map(x=>x.id));e.target.checked?ids.add(id):ids.delete(id);p.paints=inv().map(x=>x.id).filter(x=>ids.has(x));saveProject(p);onPaintsChanged()});
+$('#pbody').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,p=proj(),i=+b.dataset.i;
+ if(a==='spot'){S.spot=+b.dataset.v;if(S.sample&&S.sample.x!=null&&cur.src){S.sample.rgb=avg(cur.src,S.sample.x*cur.src.w,S.sample.y*cur.src.h,spotR());requestSolve()}renderMix();draw()}
+ if(a==='gpick'){const id=b.dataset.id;S.guess.has(id)?S.guess.delete(id):S.guess.add(id);b.setAttribute('aria-pressed',S.guess.has(id))}
+ if(a==='reveal'){S.revealed=true;solveGuess();renderMix()}
+ if(a==='save'&&S.res&&S.res.best){p.pins.push({id:rid(),name:'Mix '+(p.pins.length+1),rgb:S.sample.rgb,x:S.sample.x,y:S.sample.y,...pinOf(S.res.best)});saveProject(p);toast('Saved as '+p.pins[p.pins.length-1].name);draw()}
+ if(a==='sug'){const th=H.rgbHex(S.sample.rgb);S.sug={key:th,list:null};renderMix();const have=new Set(payload(p).map(x=>x.id));const extra=[...inv(),...ALLP].filter((x,j,l)=>!have.has(x.id)&&l.findIndex(y=>y.id===x.id)===j&&!/fluorescent|iridescent|metallic|gold$|silver|copper|bronze$/i.test(x.name)).map(({id,hex,ts})=>({id,hex,ts}));
+  ask({type:'suggest',paints:payload(p),extra,rgb:S.sample.rgb}).then(list=>{if(S.sug&&S.sug.key===th){S.sug.list=list;renderMix()}})}
+ if(a==='sugadd'){const id=b.dataset.id;if(!inv().some(x=>x.id===id)){const pr=BYID.get(id);if(pr)setInv([...inv(),{id:pr.id,name:pr.name,hex:pr.hex,ts:pr.ts,src:pr.src}])}if(p.paints&&!p.paints.includes(id)){p.paints=[...p.paints,id];saveProject(p)}S.sug=null;onPaintsChanged();toast(nameOf(id)+' is now in this project')}
+ if(a==='k'){S.k=+b.dataset.v;renderPal()}
+ if(a==='run')runPalette();
+ if(a==='sel'){S.sel=S.sel===i?-1:i;cur.map=null;if(S.sel>=0&&S.vmode!=='map'){S.vmode='map';syncSeg()}renderPal();draw()}
+ if(a==='palsave'){const c=S.pal.clusters[i];p.pins.push({id:rid(),name:'Palette '+(i+1),rgb:c.rgb,x:null,y:null,...pinOf(c.res.best)});saveProject(p);toast('Saved to this project')}
+ if(a==='go'){const m=p.pins[i];S.sample={x:m.x,y:m.y,rgb:m.rgb};S.res=null;S.sug=null;resetGuess();S.tab='mix';$('#hint').hidden=true;requestSolve();renderPanel();draw()}
+ if(a==='ren'){const m=p.pins[i];openSheet(`<h2>Rename mix</h2><label class="fld">Name<input id="mrn" value="${esc(m.name)}" maxlength="60"></label><div class="acts"><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="ok">Save</button></div>`,act=>{if(act==='ok'){m.name=($('#mrn').value.trim()||m.name).slice(0,60);saveProject(p);closeSheet();renderSaved()}})}
+ if(a==='delpin'){const m=p.pins.splice(i,1)[0];saveProject(p);renderSaved();draw();toast(m.name+' deleted',()=>{p.pins.splice(i,0,m);saveProject(p);renderSaved();draw()})}
+ if(a==='allp'){p.paints=null;saveProject(p);onPaintsChanged()}
+ if(a==='gop')show('paints')});
+const pinOf=b=>({parts:b.parts.map(x=>({id:x.id,name:nameOf(x.id),hex:hexOf(x.id),f:+x.f.toFixed(4)})),hex:b.hex,dE:+b.dE.toFixed(2)});
+async function runPalette(){const p=proj();if(!cur.src||S.palBusy)return;S.palBusy=true;if(S.tab==='pal')renderPal();
+ const c=scaleTo(cur.src.cv,360),d=c.getContext('2d').getImageData(0,0,c.width,c.height);const pid=p.id;
+ const res=await ask({type:'palette',paints:payload(p),img:{w:c.width,h:c.height,data:d.data},k:S.k});
+ S.palBusy=false;if(S.pid!==pid)return;S.pal=res;S.sel=-1;cur.map=null;if(S.tab==='pal')renderPal();draw()}
+
+/* ---------- canvas ---------- */
+const cv=$('#cv');const STAGE='#e6e6e3';
+const spotR=()=>SPOTS[S.spot]*(cur.src?Math.max(cur.src.w,cur.src.h)/1600:1);
+function avg(src,ix,iy,r){const{w,h}=src,d=src.data.data;let R=0,G=0,B=0,n=0;const r2=r*r,cx=Math.floor(ix),cy=Math.floor(iy);
+ for(let y=Math.max(0,Math.floor(iy-r));y<=Math.min(h-1,Math.ceil(iy+r));y++)for(let x=Math.max(0,Math.floor(ix-r));x<=Math.min(w-1,Math.ceil(ix+r));x++){const dx=x+.5-ix,dy=y+.5-iy;if(dx*dx+dy*dy>r2&&!(x===cx&&y===cy))continue;const i=(y*w+x)*4;R+=LIN[d[i]];G+=LIN[d[i+1]];B+=LIN[d[i+2]];n++}
+ if(!n)return[128,128,128];return[R/n,G/n,B/n].map(v=>Math.round(cmp(v)*255))}
+function sizeCanvas(){const st=$('#stage');if(!st.clientWidth)return;dpr=Math.min(window.devicePixelRatio||1,2.5);cv.width=Math.round(st.clientWidth*dpr);cv.height=Math.round(st.clientHeight*dpr);if(V.fitted)fit();draw()}
+const stageRO=new ResizeObserver(sizeCanvas);stageRO.observe($('#stage'));
+function fit(){if(!cur.src)return;const W=cv.width/dpr,Hh=cv.height/dpr;const s=Math.min(W/cur.src.w,Hh/cur.src.h)*0.95;V.s=s;V.x=(W-cur.src.w*s)/2;V.y=(Hh-cur.src.h*s)/2;V.fitted=true}
+const fitS=()=>cur.src?Math.min(cv.width/dpr/cur.src.w,cv.height/dpr/cur.src.h)*0.95:1;
+function buildVals(src){const c=document.createElement('canvas');c.width=src.w;c.height=src.h;const x=c.getContext('2d'),d=src.data.data,o=x.createImageData(src.w,src.h);const G=[0,1,2,3,4].map(i=>greyL((i+.5)*20));
+ for(let i=0;i<d.length;i+=4){const Y=.2126*LIN[d[i]]+.7152*LIN[d[i+1]]+.0722*LIN[d[i+2]];const L=Y>0.008856?116*Math.cbrt(Y)-16:903.3*Y;o.data[i]=o.data[i+1]=o.data[i+2]=G[Math.min(4,Math.max(0,Math.floor(L/20)))];o.data[i+3]=255}
+ x.putImageData(o,0,0);return c}
+function buildMap(){const pal=S.pal;const c=document.createElement('canvas');c.width=pal.w;c.height=pal.h;const x=c.getContext('2d'),o=x.createImageData(pal.w,pal.h);
+ const cols=pal.clusters.map((cl,i)=>{const rgb=cl.res&&cl.res.best?H.hexRgb(cl.res.best.hex):cl.rgb;return S.sel>=0&&i!==S.sel?rgb.map(v=>v*.2+225*.8):rgb});
+ for(let i=0;i<pal.labels.length;i++){const k=cols[pal.labels[i]];o.data[i*4]=k[0];o.data[i*4+1]=k[1];o.data[i*4+2]=k[2];o.data[i*4+3]=255}x.putImageData(o,0,0);return c}
+function draw(){const x=cv.getContext('2d');x.setTransform(1,0,0,1,0,0);x.fillStyle=STAGE;x.fillRect(0,0,cv.width,cv.height);
+ if(!cur.src){x.fillStyle='#5b615e';x.font=`400 ${15*dpr}px Roboto, sans-serif`;x.textAlign='center';x.fillText('Loading photo…',cv.width/2,cv.height/2);return}
+ let im=cur.src.cv;if(S.vmode==='values')im=cur.vals||(cur.vals=buildVals(cur.src));if(S.vmode==='map'&&S.pal)im=cur.map||(cur.map=buildMap());
+ x.setTransform(V.s*dpr,0,0,V.s*dpr,V.x*dpr,V.y*dpr);x.imageSmoothingEnabled=V.s<3;x.imageSmoothingQuality='high';x.drawImage(im,0,0,cur.src.w,cur.src.h);
+ x.setTransform(dpr,0,0,dpr,0,0);const p=proj();
+ if(S.vmode==='map'&&!S.pal){x.fillStyle='#fff';x.fillRect(12,12,200,32);x.fillStyle='#1b1d1c';x.font='400 14px Roboto, sans-serif';x.textAlign='left';x.fillText(S.palBusy?'Working out the map…':'Map needs a breakdown',22,33)}
+ x.font='500 12px Roboto, sans-serif';x.textAlign='center';x.textBaseline='middle';
+ if(p)p.pins.forEach((m,i)=>{if(m.x==null)return;const sx=m.x*cur.src.w*V.s+V.x,sy=m.y*cur.src.h*V.s+V.y;x.fillStyle='rgba(27,29,28,.85)';x.beginPath();x.arc(sx,sy,11,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=1.5;x.stroke();x.fillStyle='#fff';x.fillText(String(i+1),sx,sy+.5)});
+ if(S.sample&&S.sample.x!=null){const sx=S.sample.x*cur.src.w*V.s+V.x,sy=S.sample.y*cur.src.h*V.s+V.y,r=Math.max(9,spotR()*V.s);x.lineWidth=4;x.strokeStyle='#fff';x.beginPath();x.arc(sx,sy,r,0,7);x.stroke();x.lineWidth=2;x.strokeStyle='#0e5a4a';x.stroke()}
+ x.textBaseline='alphabetic'}
+const loupe=$('#loupe');
+function showLoupe(p,ix,iy){const s=cur.src,sz=132,Lp=loupe;Lp.hidden=false;if(Lp.width!==Math.round(sz*dpr)){Lp.width=Lp.height=Math.round(sz*dpr)}const x=Lp.getContext('2d');
+ const span=Math.min(Math.max(16,spotR()*5),s.w,s.h),sx=clamp(ix-span/2,0,s.w-span),sy=clamp(iy-span/2,0,s.h-span),k=Lp.width/span;
+ const im=S.vmode==='values'&&cur.vals?cur.vals:S.vmode==='map'&&cur.map?cur.map:s.cv,f=im.width/s.w;
+ x.imageSmoothingEnabled=false;x.drawImage(im,sx*f,sy*f,span*f,span*f,0,0,Lp.width,Lp.height);
+ const cx=(ix-sx)*k,cy=(iy-sy)*k;x.lineWidth=3*dpr;x.strokeStyle='#fff';x.beginPath();x.arc(cx,cy,Math.max(5*dpr,spotR()*k),0,7);x.stroke();x.lineWidth=1.5*dpr;x.strokeStyle='#0e5a4a';x.stroke();
+ const W=cv.width/dpr;let ly=p.y-100;if(ly<72)ly=p.y+100;Lp.style.left=clamp(p.x,70,W-70)+'px';Lp.style.top=ly+'px'}
+function hideLoupe(){loupe.hidden=true}
+let raf=0;
+function sampleAt(pt){if(!cur.src)return;const ix=(pt.x-V.x)/V.s,iy=(pt.y-V.y)/V.s;if(ix<0||iy<0||ix>=cur.src.w||iy>=cur.src.h){hideLoupe();return}
+ S.sample={x:ix/cur.src.w,y:iy/cur.src.h,rgb:avg(cur.src,ix,iy,spotR())};S.sug=null;if(S.revealed||S.guessRes){S.revealed=false;S.guessRes=null}$('#hint').hidden=true;showLoupe(pt,ix,iy);
+ if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw();S.tab='mix';renderPanel()});requestSolve()}
+const ptrs=new Map();let pinch=null,dragging=false;
+const ppt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,ppt(e));
+ if(ptrs.size===2){dragging=false;hideLoupe();const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,m:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v:{...V}}}
+ else if(ptrs.size===1){dragging=true;if(S.practice)S.guess=new Set();sampleAt(ppt(e))}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,ppt(e));
+ if(pinch&&ptrs.size>=2){const[a,b]=[...ptrs.values()];const f=fitS(),s=clamp(pinch.v.s*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,f*.5,f*20),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+  const ix=(pinch.m.x-pinch.v.x)/pinch.v.s,iy=(pinch.m.y-pinch.v.y)/pinch.v.s;V.s=s;V.x=m.x-ix*s;V.y=m.y-iy*s;V.fitted=false;draw()}
+ else if(dragging)sampleAt(ppt(e))});
+const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size&&dragging){dragging=false;hideLoupe()}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{if(!cur.src)return;e.preventDefault();const pt=ppt(e),f=fitS(),s=clamp(V.s*Math.exp(-e.deltaY*0.0015),f*.5,f*20);const ix=(pt.x-V.x)/V.s,iy=(pt.y-V.y)/V.s;V.s=s;V.x=pt.x-ix*s;V.y=pt.y-iy*s;V.fitted=false;draw()},{passive:false});
+
+/* ---------- start-up ---------- */
+(async()=>{try{idb=await idbOpen();const[pl,ps]=await Promise.all([dbGet('kv','paints'),dbAll('projects')]);
+ S.paints=pl?cleanPaints(pl):null;store=(ps||[]).filter(d=>d&&d.id).map(d=>cleanProj(String(d.id),d));
+ for(const p of store){try{const t=await dbGet('photos','t:'+p.id);if(t)thumbs.set(p.id,URL.createObjectURL(unpack(t)))}catch(e){}}
+ S.mode='device'}catch(e){idb=null;S.mode='none'}
+ onPaintsChanged();if(S.view==='home')renderHome()})();
+if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ---------- backup ---------- */
+const toData=o=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(unpack(o))});
+const fromData=async d=>packBlob(await (await fetch(d)).blob());
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+async function makeBackup(){const out={app:'paint-picker',version:1,saved:Date.now(),paints:S.paints,projects:[]};
+ for(const p of store){const f=await dbGet('photos','f:'+p.id),t=await dbGet('photos','t:'+p.id);out.projects.push({...body(p),full:f?await toData(f):null,thumb:t?await toData(t):null})}
+ return new File([JSON.stringify(out)],'Paint Picker backup '+today()+'.json',{type:'application/json'})}
+async function restore(file){const d=JSON.parse(await file.text());if(!d||d.app!=='paint-picker')throw new Error('not a backup');
+ let np=0,nm=0;const bp=cleanPaints(d.paints);
+ if(bp){if(!S.paints){S.paints=bp;nm=bp.length}else{const ids=new Set(S.paints.map(x=>x.id));const add=bp.filter(x=>!ids.has(x.id));S.paints=[...S.paints,...add];nm=add.length}await dbPut('kv','paints',S.paints)}
+ for(const x of Array.isArray(d.projects)?d.projects:[]){if(!x||!x.id||typeof x.full!=='string'||!x.full.startsWith('data:image/'))continue;const p=cleanProj(String(x.id),x);const ex=store.find(q=>q.id===p.id);if(ex&&(ex.updated||0)>=(p.updated||0))continue;
+  await dbPut('photos','f:'+p.id,await fromData(x.full));
+  if(typeof x.thumb==='string'&&x.thumb.startsWith('data:image/')){const t=await fromData(x.thumb);await dbPut('photos','t:'+p.id,t);thumbs.set(p.id,URL.createObjectURL(unpack(t)))}
+  await dbPut('projects',p.id,body(p));imgCache.delete(p.id);store=store.filter(q=>q.id!==p.id);store.push(p);np++}
+ return{np,nm}}
+function backupSheet(){if(!idb)return toast('Backups need on-device storage, which this browser is not allowing.');let file=null;
+ openSheet(`<h2>Backup</h2><p style="margin-top:0">Your projects, photos, saved mixes and paint list are kept on this device only. A backup file holds all of them, so you can keep a safe copy or move everything to your other device.</p>
+ <p style="margin:0 0 6px"><b style="font-weight:500">To move projects to your other device</b></p><ol class="small" style="padding-left:1.2em;margin:0 0 10px"><li>Here, tap Make a backup, then Share or save backup. Send the file with AirDrop, or save it to iCloud Drive in Files.</li><li>On the other device, open Paint Picker, tap Backup, then Restore from a backup, and choose the file.</li></ol>
+ <p class="small" style="margin:0">Restoring adds projects and paints that are missing and updates any that are newer in the backup. It never deletes anything.</p>
+ <div class="acts"><button class="btn pri" data-act="make">Make a backup</button><label class="btn" style="cursor:pointer">Restore from a backup<input type="file" accept=".json,application/json" id="bkfile" hidden></label><span class="sp"></span><button class="btn" data-act="close">Close</button></div><p class="small" id="bkmsg" style="margin:12px 0 0" role="status"></p>`,
+ async(act,b)=>{if(act==='make'){b.disabled=true;$('#bkmsg').textContent='Preparing the backup…';try{file=await makeBackup();b.disabled=false;b.dataset.act='send';b.textContent='Share or save backup';$('#bkmsg').textContent=`Ready: ${store.length} ${store.length===1?'project':'projects'}, ${file.size<1048576?Math.max(1,Math.round(file.size/1024))+' KB':(file.size/1048576).toFixed(1)+' MB'}. Tap Share or save backup.`}catch(e){b.disabled=false;$('#bkmsg').textContent='The backup could not be made.'}}
+  if(act==='send'&&file){if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Paint Picker backup'});return}catch(e){if(e&&e.name==='AbortError')return}}
+   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000)}});
+ $('#bkfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#bkmsg').textContent='Restoring…';try{const r=await restore(f);$('#bkmsg').textContent=`Restored ${r.np} ${r.np===1?'project':'projects'} and ${r.nm} ${r.nm===1?'paint':'paints'}.`;onPaintsChanged();renderHome()}catch(err){$('#bkmsg').textContent='That file could not be restored. Choose a Paint Picker backup file ending in .json.'}e.target.value=''}}
+$('#toBackup').onclick=backupSheet;
+
+renderHome();
+}
+</script>
+</body>
+</html>
