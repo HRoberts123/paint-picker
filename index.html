@@ -112,23 +112,42 @@ h1,h2,h3{font-weight:500;letter-spacing:-.01em;line-height:1.15;margin:0}
  .panel{border-left:0;border-top:1px solid var(--line)}
 }
 .gridb svg{width:22px;height:22px;flex:none}
+.vwrap{position:relative;flex:none}
+.vbtn{gap:6px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:0 10px 0 12px}
+.vbtn svg{width:14px;height:14px;flex:none;color:var(--mut)}
+.vmenu{position:absolute;right:0;top:calc(100% + 6px);width:min(300px,calc(100vw - 16px));background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:6px;z-index:15}
+.vmenu[hidden]{display:none}
+.vmenu button{display:flex;gap:10px;align-items:flex-start;width:100%;min-height:44px;border:0;background:none;text-align:left;padding:9px 10px;border-radius:8px;cursor:pointer;color:var(--ink);font-size:16px}
+.vmenu button:hover{background:var(--soft)}
+.vmenu button[aria-checked=true]{background:var(--tint)}
+.vmenu .tick{width:18px;flex:none;color:var(--acc);font-weight:500;padding-top:1px}
+.vmenu button[aria-checked=false] .tick{visibility:hidden}
+.vmenu b{display:block;font-weight:500}
+.vmenu small{display:block;color:var(--mut);font-size:13px;margin-top:2px;line-height:1.35}
+.fitf{position:absolute;right:12px;top:12px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15);border:0;font-size:14px;z-index:2}
+.fitf[hidden]{display:none}
 .gridb[aria-pressed=true]{background:var(--tint)}
-@media (max-width:520px){.pbar{gap:2px;padding:6px 4px}.pbar .seg button{padding:0 7px;font-size:13px}.pbar .bl{display:none}.pbar .back{font-size:24px;padding:0 6px}.pbar .fitb{padding:0 6px;font-size:14px}.pbar #popts{padding:0 6px}.pbar .gridb{padding:0 8px}.pbar .gridb .gl{display:none}.pname{font-size:16px}}
+@media (max-width:520px){.pbar{gap:2px;padding:6px 4px}.pbar .vbtn{padding:0 8px 0 10px}.pbar .bl{display:none}.pbar .back{font-size:24px;padding:0 6px}.pbar #popts{padding:0 6px}.pbar .gridb{padding:0 8px}.pbar .gridb .gl{display:none}.pname{font-size:16px}}
 </style>
 <div id="proj" class="view pv" hidden>
   <header class="pbar">
     <button class="back" id="back" aria-label="Back to projects">‹<span class="bl"> Projects</span></button>
     <button class="pname" id="pname" aria-label="Rename or delete project">Project</button>
-    <div class="seg" id="vseg" role="group" aria-label="Photo view">
-      <button data-vm="photo" aria-pressed="true">Photo</button><button data-vm="values" aria-pressed="false">Values</button><button data-vm="map" aria-pressed="false">Map</button>
+    <div class="vwrap">
+      <button class="btn vbtn" id="vbtn" aria-haspopup="menu" aria-expanded="false" aria-label="Choose how the photo is shown"><span id="vlab">Photo</span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>
+      <div class="vmenu" id="vmenu" role="menu" hidden>
+        <button role="menuitemradio" data-vm="photo" aria-checked="true"><span class="tick">✓</span><span><b>Photo</b><small>Your reference photo as it is.</small></span></button>
+        <button role="menuitemradio" data-vm="values" aria-checked="false"><span class="tick">✓</span><span><b>Values</b><small>Light and dark only, in five steps from white to black. Useful for checking your tones before thinking about colour.</small></span></button>
+        <button role="menuitemradio" data-vm="map" aria-checked="false"><span class="tick">✓</span><span><b>Map</b><small>The photo split into its main colour areas, each filled with the mix your paints can make. Takes a few seconds the first time.</small></span></button>
+      </div>
     </div>
     <button class="btn ghost gridb" id="gridb" aria-pressed="false" aria-label="Grid lines" title="Grid lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg><span class="gl">Grid</span></button>
-    <button class="btn ghost fitb" id="fit">Fit</button>
     <button class="btn ghost" id="popts" aria-label="Project options" style="font-size:22px;padding:0 10px">⋯</button>
   </header>
   <div class="stage" id="stage">
     <canvas class="main" id="cv" aria-label="Reference photo. Touch and drag to read a colour."></canvas>
     <canvas class="loupe" id="loupe" hidden></canvas>
+    <button class="btn fitf" id="fit" hidden>Show whole photo</button>
     <div class="hint" id="hint">Touch and drag on the photo. Pinch to zoom.</div>
   </div>
   <aside class="panel">
@@ -728,15 +747,20 @@ async function openProject(id){S.pid=id;const p=proj();if(!p)return;S.sample=nul
   if(p.sample&&!S.sample){S.sample={x:800/1200,y:640/900,rgb:avg(s,800,640,spotR())};$('#hint').hidden=true;requestSolve();renderPanel();draw()}}
  catch(e){toast('The photo for this project could not be loaded.')}}
 function resetGuess(){S.guess=new Set();S.revealed=false;S.guessRes=null}
-$('#back').onclick=()=>{hideLoupe();show('home')};
+$('#back').onclick=()=>{hideLoupe();vmenu(false);show('home')};
 const projSheet=()=>{const p=proj();if(!p)return;if(p.sample)return toast('The example cannot be renamed or deleted. Start a new project with your own photo.');
  openSheet(`<h2>Project</h2><label class="fld">Name<input id="prn" value="${esc(p.name)}" maxlength="80"></label><div class="acts"><button class="btn danger" data-act="pdel">Delete project…</button><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="psave">Save</button></div>`,
  act=>{if(act==='psave'){p.name=($('#prn').value.trim()||'Untitled').slice(0,80);$('#pname').textContent=p.name;saveProject(p);closeSheet()}if(act==='pdel')deleteSheet(p)})};
 $('#pname').onclick=projSheet;$('#popts').onclick=projSheet;
 $('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;S.tab=b.dataset.tab;renderPanel()};
-$('#vseg').onclick=e=>{const b=e.target.closest('[data-vm]');if(!b)return;setView(b.dataset.vm)};
+const VLAB={photo:'Photo',values:'Values',map:'Map'};
+function vmenu(open){$('#vmenu').hidden=!open;$('#vbtn').setAttribute('aria-expanded',String(open))}
+$('#vbtn').onclick=e=>{e.stopPropagation();vmenu($('#vmenu').hidden)};
+$('#vmenu').onclick=e=>{const b=e.target.closest('[data-vm]');if(!b)return;vmenu(false);setView(b.dataset.vm)};
+document.addEventListener('pointerdown',e=>{if(!$('#vmenu').hidden&&!e.target.closest('.vwrap'))vmenu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#vmenu').hidden)vmenu(false)});
 $('#fit').onclick=()=>{fit();draw()};
-function syncSeg(){$('#vseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.vm===S.vmode));$('#tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===S.tab));syncGridBtn()}
+function syncSeg(){$('#vmenu').querySelectorAll('[data-vm]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.vm===S.vmode)));$('#vlab').textContent=VLAB[S.vmode]||'Photo';$('#tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===S.tab));syncGridBtn()}
 function setView(v){S.vmode=v;syncSeg();if(v==='map'&&!S.pal&&!S.palBusy)runPalette();draw()}
 function renderPanel(){syncSeg();const p=proj();if(!p)return;({mix:renderMix,pal:renderPal,saved:renderSaved,pp:renderPP,grid:renderGrid})[S.tab]()}
 function renderMix(){const b=$('#pbody'),p=proj();if(!p)return;
@@ -931,7 +955,8 @@ function buildVals(src){const c=document.createElement('canvas');c.width=src.w;c
 function buildMap(){const pal=S.pal;const c=document.createElement('canvas');c.width=pal.w;c.height=pal.h;const x=c.getContext('2d'),o=x.createImageData(pal.w,pal.h);
  const cols=pal.clusters.map((cl,i)=>{const rgb=cl.res&&cl.res.best?H.hexRgb(cl.res.best.hex):cl.rgb;return S.sel>=0&&i!==S.sel?rgb.map(v=>v*.2+225*.8):rgb});
  for(let i=0;i<pal.labels.length;i++){const k=cols[pal.labels[i]];o.data[i*4]=k[0];o.data[i*4+1]=k[1];o.data[i*4+2]=k[2];o.data[i*4+3]=255}x.putImageData(o,0,0);return c}
-function draw(){const x=cv.getContext('2d');x.setTransform(1,0,0,1,0,0);x.fillStyle=STAGE;x.fillRect(0,0,cv.width,cv.height);
+function syncFit(){const b=$('#fit'),p=proj(),g=p&&p.grid&&p.grid.on;b.hidden=!cur.src||V.fitted;const t=g?'Show whole canvas':'Show whole photo';if(b.textContent!==t)b.textContent=t}
+function draw(){syncFit();const x=cv.getContext('2d');x.setTransform(1,0,0,1,0,0);x.fillStyle=STAGE;x.fillRect(0,0,cv.width,cv.height);
  if(!cur.src){x.fillStyle='#5b615e';x.font=`400 ${15*dpr}px Roboto, sans-serif`;x.textAlign='center';x.fillText('Loading photo…',cv.width/2,cv.height/2);return}
  let im=cur.src.cv;if(S.vmode==='values')im=cur.vals||(cur.vals=buildVals(cur.src));if(S.vmode==='map'&&S.pal)im=cur.map||(cur.map=buildMap());
  x.setTransform(V.s*dpr,0,0,V.s*dpr,V.x*dpr,V.y*dpr);x.imageSmoothingEnabled=V.s<3;x.imageSmoothingQuality='high';x.drawImage(im,0,0,cur.src.w,cur.src.h);
