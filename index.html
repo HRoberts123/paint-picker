@@ -111,7 +111,9 @@ h1,h2,h3{font-weight:500;letter-spacing:-.01em;line-height:1.15;margin:0}
  .pv{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,48%);grid-template-areas:"bar" "stage" "panel"}
  .panel{border-left:0;border-top:1px solid var(--line)}
 }
-@media (max-width:520px){.pbar{gap:2px;padding:6px 4px}.pbar .seg button{padding:0 7px;font-size:13px}.pbar .bl{display:none}.pbar .back{font-size:24px;padding:0 6px}.pbar .fitb{padding:0 6px;font-size:14px}.pbar #popts{padding:0 6px}.pname{font-size:16px}}
+.gridb svg{width:22px;height:22px;flex:none}
+.gridb[aria-pressed=true]{background:var(--tint)}
+@media (max-width:520px){.pbar{gap:2px;padding:6px 4px}.pbar .seg button{padding:0 7px;font-size:13px}.pbar .bl{display:none}.pbar .back{font-size:24px;padding:0 6px}.pbar .fitb{padding:0 6px;font-size:14px}.pbar #popts{padding:0 6px}.pbar .gridb{padding:0 8px}.pbar .gridb .gl{display:none}.pname{font-size:16px}}
 </style>
 <div id="proj" class="view pv" hidden>
   <header class="pbar">
@@ -120,6 +122,7 @@ h1,h2,h3{font-weight:500;letter-spacing:-.01em;line-height:1.15;margin:0}
     <div class="seg" id="vseg" role="group" aria-label="Photo view">
       <button data-vm="photo" aria-pressed="true">Photo</button><button data-vm="values" aria-pressed="false">Values</button><button data-vm="map" aria-pressed="false">Map</button>
     </div>
+    <button class="btn ghost gridb" id="gridb" aria-pressed="false" aria-label="Grid lines" title="Grid lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg><span class="gl">Grid</span></button>
     <button class="btn ghost fitb" id="fit">Fit</button>
     <button class="btn ghost" id="popts" aria-label="Project options" style="font-size:22px;padding:0 10px">⋯</button>
   </header>
@@ -133,6 +136,7 @@ h1,h2,h3{font-weight:500;letter-spacing:-.01em;line-height:1.15;margin:0}
       <button role="tab" data-tab="mix" aria-selected="true">Mix</button>
       <button role="tab" data-tab="pal" aria-selected="false">Palette</button>
       <button role="tab" data-tab="saved" aria-selected="false">Saved</button>
+      <button role="tab" data-tab="grid" aria-selected="false">Grid</button>
       <button role="tab" data-tab="pp" aria-selected="false">Paints</button>
     </nav>
     <div class="pbody scroll" id="pbody"></div>
@@ -198,6 +202,24 @@ h1,h2,h3{font-weight:500;letter-spacing:-.01em;line-height:1.15;margin:0}
 .chk{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
 .chk input{width:22px;height:22px;accent-color:var(--acc);flex:none}
 .chk small{display:block;color:var(--mut);font-size:12px}
+.gh{font-size:18px;margin:24px 0 0}
+.dims{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
+.dims label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
+.dims input{width:6em;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px;background:#fff;color:var(--ink)}
+.dims .x{min-height:44px;display:inline-flex;align-items:center;color:var(--mut)}
+.stp{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.stp button{width:44px;min-height:44px;border:0;background:#fff;font-size:22px;line-height:1;cursor:pointer;color:var(--acc)}
+.stp input{width:4.5em;min-height:44px;border:0;border-inline:1px solid var(--line);text-align:center;font-size:16px;background:#fff;color:var(--ink);-moz-appearance:textfield;appearance:textfield}
+.stp input::-webkit-inner-spin-button,.stp input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.gchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.gchips:empty{display:none}
+.gchips button{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:22px;background:#fff;cursor:pointer;font-size:14px;color:var(--mut)}
+.gchips button[aria-pressed=true]{border-color:var(--acc);background:var(--tint);color:var(--acc)}
+.gsum{margin:12px 0 0}
+.sld{display:grid;grid-template-columns:7.5em minmax(0,1fr);align-items:center;gap:10px;min-height:44px;font-size:14px;color:var(--mut);margin-top:6px}
+.sld[hidden]{display:none}
+.sld input{width:100%;height:32px;accent-color:var(--acc)}
+.gmk b{font-weight:500;color:var(--ink)}
 </style>
 
 <style>
@@ -503,8 +525,8 @@ const nameOf=(id,fb)=>invMap().get(id)?.name||preset(id)?.name||fb||'Paint';
 const srcOf=id=>invMap().get(id)?.src||'';
 const hexOf=(id,fb)=>hx(invMap().get(id)?.hex||preset(id)?.hex||fb);
 const cleanPaints=l=>Array.isArray(l)?l.filter(p=>p&&typeof p.id==='string').map(p=>({id:p.id.slice(0,60),name:String(p.name||'Paint').slice(0,60),hex:hx(p.hex),ts:+p.ts>0&&+p.ts<=5?+p.ts:1,src:typeof p.src==='string'?p.src.slice(0,60):''})):null;
-const cleanProj=(id,d)=>({id,name:String(d.name||'Untitled').slice(0,80),photo:typeof d.photo==='string'?d.photo:null,thumb:typeof d.thumb==='string'?d.thumb:null,w:+d.w||0,h:+d.h||0,paints:Array.isArray(d.paints)?d.paints.map(String):null,pins:Array.isArray(d.pins)?d.pins.filter(x=>x&&Array.isArray(x.rgb)).slice(0,200):[],created:+d.created||0,updated:+d.updated||0});
-const body=p=>({id:p.id,name:p.name,w:p.w,h:p.h,paints:p.paints,pins:p.pins,created:p.created,updated:p.updated});
+const cleanProj=(id,d)=>({id,name:String(d.name||'Untitled').slice(0,80),photo:typeof d.photo==='string'?d.photo:null,thumb:typeof d.thumb==='string'?d.thumb:null,w:+d.w||0,h:+d.h||0,paints:Array.isArray(d.paints)?d.paints.map(String):null,pins:Array.isArray(d.pins)?d.pins.filter(x=>x&&Array.isArray(x.rgb)).slice(0,200):[],grid:cleanGrid(d.grid),created:+d.created||0,updated:+d.updated||0});
+const body=p=>({id:p.id,name:p.name,w:p.w,h:p.h,paints:p.paints,pins:p.pins,grid:p.grid||null,created:p.created,updated:p.updated});
 
 /* on-device storage (IndexedDB): kv holds the paint list; projects holds project details;
    photos holds each project's photo ('f:'+id) and thumbnail ('t:'+id) as {buf,type} */
@@ -714,9 +736,9 @@ $('#pname').onclick=projSheet;$('#popts').onclick=projSheet;
 $('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;S.tab=b.dataset.tab;renderPanel()};
 $('#vseg').onclick=e=>{const b=e.target.closest('[data-vm]');if(!b)return;setView(b.dataset.vm)};
 $('#fit').onclick=()=>{fit();draw()};
-function syncSeg(){$('#vseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.vm===S.vmode));$('#tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===S.tab))}
+function syncSeg(){$('#vseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.vm===S.vmode));$('#tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===S.tab));syncGridBtn()}
 function setView(v){S.vmode=v;syncSeg();if(v==='map'&&!S.pal&&!S.palBusy)runPalette();draw()}
-function renderPanel(){syncSeg();const p=proj();if(!p)return;({mix:renderMix,pal:renderPal,saved:renderSaved,pp:renderPP})[S.tab]()}
+function renderPanel(){syncSeg();const p=proj();if(!p)return;({mix:renderMix,pal:renderPal,saved:renderSaved,pp:renderPP,grid:renderGrid})[S.tab]()}
 function renderMix(){const b=$('#pbody'),p=proj();if(!p)return;
  const tg=`<label class="tgl"><span><b style="font-weight:500">Practice</b><small>Guess the paints yourself before the mix is shown</small></span><input type="checkbox" data-pr="1"${S.practice?' checked':''}></label>`;
  if(!S.sample){b.innerHTML=tg+`<div class="empty"><p><b style="font-weight:500">Touch the photo and drag.</b> The spot under your finger is read as hue, value and chroma, and the mix appears here using the paints switched on for this project.</p><p class="mut">Pinch with two fingers to zoom and move around. A loupe above your finger shows exactly which spot is being read.</p></div>${spotHTML()}`;return}
@@ -740,9 +762,12 @@ function renderSaved(){const b=$('#pbody'),p=proj();
  b.innerHTML=p.pins.length?`<ol class="pal">${p.pins.map((m,i)=>`<li><button class="pr" data-act="go" data-i="${i}"><span class="num">${i+1}</span><span class="split2" style="--a:${H.rgbHex(m.rgb)};--b:${hx(m.hex)}"></span><span class="pt2"><b>${esc(m.name)}</b><small>${m.parts?esc(ratioText(m)):''}</small></span></button><button class="btn" data-act="ren" data-i="${i}">Rename</button><button class="btn danger" data-act="delpin" data-i="${i}" aria-label="Delete ${esc(m.name)}">Delete</button></li>`).join('')}</ol>`:`<div class="empty"><p><b style="font-weight:500">No saved mixes yet.</b></p><p class="mut">Use Save mix on the Mix tab, or Save beside a colour on the Palette tab. Saved spots are numbered on the photo.</p></div>`}
 function renderPP(){const b=$('#pbody'),p=proj(),all=inv(),on=new Set(ppaints(p).map(x=>x.id));
  b.innerHTML=`<p style="margin:0"><b style="font-weight:500">${on.size} of ${all.length} paints in use</b> for this project.</p><div class="row" style="margin-top:8px"><button class="btn" data-act="allp">Use all</button><button class="btn" data-act="gop">Edit my paints</button></div><ul class="plist">${all.map(x=>`<li><label class="chk"><input type="checkbox" data-tp="${esc(x.id)}"${on.has(x.id)?' checked':''}><span class="sw" style="--c:${hx(x.hex)}"></span><span>${esc(x.name)}${x.src?`<small>${esc(x.src)}</small>`:''}</span></label></li>`).join('')}</ul><p class="tip">Switching paints off limits every mix in this project to the paints you plan to put on your palette.</p>`}
-$('#pbody').addEventListener('change',e=>{if(e.target.dataset.pr){S.practice=e.target.checked;try{localStorage.setItem('pp-practice',S.practice?'1':'0')}catch(_){}resetGuess();renderMix();return}
+$('#pbody').addEventListener('input',e=>{const t=e.target;if(t.dataset.g!=null&&(t.type==='number'||t.type==='range'))gridInput(t,false)});
+$('#pbody').addEventListener('change',e=>{if(e.target.dataset.g!=null){gridInput(e.target,true);return}
+ if(e.target.dataset.pr){S.practice=e.target.checked;try{localStorage.setItem('pp-practice',S.practice?'1':'0')}catch(_){}resetGuess();renderMix();return}
  const id=e.target.dataset.tp;if(!id)return;const p=proj();const ids=new Set(p.paints||inv().map(x=>x.id));e.target.checked?ids.add(id):ids.delete(id);p.paints=inv().map(x=>x.id).filter(x=>ids.has(x));saveProject(p);onPaintsChanged()});
 $('#pbody').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,p=proj(),i=+b.dataset.i;
+ if(a.startsWith('g-')){if(p)gridAct(a.slice(2),b,p);return}
  if(a==='spot'){S.spot=+b.dataset.v;if(S.sample&&S.sample.x!=null&&cur.src){S.sample.rgb=avg(cur.src,S.sample.x*cur.src.w,S.sample.y*cur.src.h,spotR());requestSolve()}renderMix();draw()}
  if(a==='gpick'){const id=b.dataset.id;S.guess.has(id)?S.guess.delete(id):S.guess.add(id);b.setAttribute('aria-pressed',S.guess.has(id))}
  if(a==='reveal'){S.revealed=true;solveGuess();renderMix()}
@@ -765,6 +790,128 @@ async function runPalette(){const p=proj();if(!cur.src||S.palBusy)return;S.palBu
  const res=await ask({type:'palette',paints:payload(p),img:{w:c.width,h:c.height,data:d.data},k:S.k});
  S.palBusy=false;if(S.pid!==pid)return;S.pal=res;S.sel=-1;cur.map=null;if(S.tab==='pal')renderPal();draw()}
 
+/* ---------- grid ---------- */
+/* A project may carry p.grid (projects made before the grid have none, which means no grid):
+   {on, unit:'cm'|'in', cw, ch: the canvas width and height in that unit,
+    mode:'size' (squares of side `size`, measured from the top-left corner) | 'count' (cols x rows equal cells),
+    z: zoom 1 to 4, ox, oy: 0 to 1, where the crop sits in the spare part of the photo,
+    tone:'dark'|'light', labels: column letters and row numbers, diag: diagonals in each cell}.
+   The photo is cropped to the canvas's proportions, so one canvas unit is the same number of photo pixels across and down. */
+const GPRE={cm:[[20,20],[20,25],[24,30],[25,30],[30,30],[30,40],[40,40],[40,50],[50,50],[50,60],[50,70],[60,80],[70,100],[21,29.7,'A4 paper'],[29.7,42,'A3 paper']],
+ in:[[5,7],[8,8],[8,10],[9,12],[10,10],[11,14],[12,12],[12,16],[16,20],[18,24],[20,24],[24,30],[24,36]]};
+const GSTEP={cm:0.5,in:0.25};
+const GFIT={cm:[1,1.5,2,2.5,3,4,5,6,7.5,8,10,12.5,15,20],in:[0.5,0.75,1,1.5,2,2.5,3,4,5,6]};
+const gnum=(v,a,b,d)=>{v=+v;return Number.isFinite(v)?clamp(v,a,b):d};
+function cleanGrid(g){if(!g||typeof g!=='object')return null;const i=g.unit==='in';
+ return{on:!!g.on,unit:i?'in':'cm',cw:gnum(g.cw,1,1000,i?12:30),ch:gnum(g.ch,1,1000,i?16:40),mode:g.mode==='count'?'count':'size',size:gnum(g.size,0.1,1000,i?2:5),
+  cols:Math.round(gnum(g.cols,1,60,6)),rows:Math.round(gnum(g.rows,1,60,8)),z:gnum(g.z,1,4,1),ox:gnum(g.ox,0,1,0.5),oy:gnum(g.oy,0,1,0.5),tone:g.tone==='light'?'light':'dark',labels:g.labels!==false,diag:!!g.diag}}
+const gSrc=p=>cur.src||{w:p.w||4,h:p.h||3};
+function newGrid(p){const s=gSrc(p),r=s.w/s.h;return cleanGrid({on:true,unit:'cm',cw:r>1.1?40:30,ch:r<0.9?40:30,mode:'size',size:5})}
+function gNorm(g){g.cw=clamp(g.cw,1,1000);g.ch=clamp(g.ch,1,1000);g.cols=clamp(Math.round(g.cols),1,60);g.rows=clamp(Math.round(g.rows),1,60);g.z=clamp(g.z,1,4);g.ox=clamp(g.ox,0,1);g.oy=clamp(g.oy,0,1)}
+const gEff=g=>Math.max(g.size,Math.max(g.cw,g.ch)/100);
+/* positions of the inner lines, in canvas units: xs from the left edge, ys from the top edge */
+function gLines(g){const xs=[],ys=[];
+ if(g.mode==='count'){for(let i=1;i<g.cols;i++)xs.push(g.cw*i/g.cols);for(let i=1;i<g.rows;i++)ys.push(g.ch*i/g.rows)}
+ else{const s=gEff(g);for(let i=1;i*s<g.cw-1e-4;i++)xs.push(i*s);for(let i=1;i*s<g.ch-1e-4;i++)ys.push(i*s)}
+ return{xs,ys}}
+/* the part of the photo, in photo pixels, that fills the canvas; k is photo pixels per canvas unit */
+function gCrop(g,s){const A=g.cw/g.ch;let w=s.w,h=s.h;if(w/h>A)w=h*A;else h=w/A;w/=g.z;h/=g.z;return{x:(s.w-w)*g.ox,y:(s.h-h)*g.oy,w,h,k:w/g.cw}}
+const dec2=v=>String(Math.round(v*100)/100);
+const fmtCm=v=>String(Math.round(v*10)/10);
+function fmtIn(v){const n=Math.round(v*16),a=Math.floor(n/16);let r=n%16,d=16;while(r&&r%2===0){r/=2;d/=2}return r?(a?a+' ':'')+r+'/'+d:String(a)}
+const gu=g=>g.unit==='in'?'in':'cm';
+const gf=(g,v)=>g.unit==='in'?fmtIn(v):fmtCm(v);
+const colName=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+function gSummary(g){const{xs,ys}=gLines(g),nc=xs.length+1,nr=ys.length+1,u=gu(g);
+ if(g.mode==='count'){const a=g.cw/g.cols,b=g.ch/g.rows;return`${plural(nc,'column')} by ${plural(nr,'row')}. ${Math.abs(a-b)<0.005?`Each square is ${gf(g,a)} ${u}.`:`Each cell is ${gf(g,a)} ${u} wide and ${gf(g,b)} ${u} tall.`}`}
+ const s=gEff(g),lw=g.cw-xs.length*s,lh=g.ch-ys.length*s,odd=[];
+ if(Math.abs(lw-s)>0.005)odd.push(`the last column is ${gf(g,lw)} ${u} wide`);if(Math.abs(lh-s)>0.005)odd.push(`the last row is ${gf(g,lh)} ${u} tall`);
+ return`${plural(nc,'column')} by ${plural(nr,'row')} of ${gf(g,s)} ${u} squares${odd.length?'; '+odd.join(' and '):''}.`}
+function gMarks(g){const{xs,ys}=gLines(g),u=gu(g),f=v=>gf(g,v);
+ if(!xs.length&&!ys.length)return'<p class="small" style="margin:0">The grid has no lines yet. Choose a smaller square size, or more columns and rows.</p>';
+ return`<p style="margin:0 0 8px">Measure from the top-left corner of the area you will paint. Mark each position on both opposite edges, then join the marks with a ruler. Keep the pencil lines light so they do not show through pale paint.</p>`+
+ (xs.length?`<p class="small" style="margin:0 0 6px"><b>Vertical lines</b>, from the left edge: ${xs.map(f).join(', ')} ${u}</p>`:'')+
+ (ys.length?`<p class="small" style="margin:0"><b>Horizontal lines</b>, from the top edge: ${ys.map(f).join(', ')} ${u}</p>`:'')}
+function gCropNote(g,s){const c=gCrop(g,s),sx=c.w<s.w-1,sy=c.h<s.h-1;
+ if(!sx&&!sy)return'The photo and your canvas are the same shape, so the whole photo fits.';
+ return(g.z>1.005?'You have zoomed in, so':'Your canvas is a different shape from the photo, so')+' the faded parts of the photo are left off the canvas. '+(sx&&sy?'Use the sliders':'Use the slider')+' to choose what stays in.'}
+function gChips(g){const u=gu(g),ex=GFIT[g.unit].filter(z=>{const a=g.cw/z,b=g.ch/z;return Math.abs(a-Math.round(a))<1e-3&&Math.abs(b-Math.round(b))<1e-3&&a>=2&&b>=2&&a<=40&&b<=40});
+ return ex.length?`<span class="lab">Sizes that give whole squares</span>${ex.map(z=>`<button data-act="g-fit" data-v="${z}" aria-pressed="${Math.abs(z-g.size)<1e-6}">${gf(g,z)} ${u}</button>`).join('')}`:''}
+const gPreKey=g=>{const lo=Math.min(g.cw,g.ch),hi=Math.max(g.cw,g.ch),m=GPRE[g.unit].find(([a,b])=>Math.abs(a-lo)<1e-6&&Math.abs(b-hi)<1e-6);return m?m[0]+'x'+m[1]:''};
+function syncGridBtn(){const p=proj();$('#gridb').setAttribute('aria-pressed',String(!!(p&&p.grid&&p.grid.on)))}
+let gTimer=0;
+function gridChanged(p,how){gNorm(p.grid);clearTimeout(gTimer);gTimer=setTimeout(()=>saveProject(p),400);syncGridBtn();if(V.fitted)fit();draw();
+ if(S.view==='proj'&&S.tab==='grid'&&proj()===p){if(how==='render')renderGrid();else if(how==='live')gridLive()}}
+$('#gridb').onclick=()=>{const p=proj();if(!p)return;if(!p.grid){p.grid=newGrid(p);S.tab='grid'}else p.grid.on=!p.grid.on;gridChanged(p,'');renderPanel()};
+function renderGrid(){const b=$('#pbody'),p=proj();if(!p)return;const g=p.grid;
+ if(!g){b.innerHTML=`<p style="margin:0">A grid helps you copy the photo onto your canvas one square at a time. Enter the size of your canvas and the grid is drawn over the photo to match it, along with the measurements for drawing the same lines on the canvas.</p><div class="acts"><button class="btn pri" data-act="g-add">Add a grid</button></div>`;return}
+ const s=gSrc(p),u=gu(g),c=gCrop(g,s),pk=gPreKey(g);
+ const seg=(act,val,items)=>`<div class="seg">${items.map(([v,t])=>`<button data-act="${act}" data-v="${v}" aria-pressed="${val===v}">${t}</button>`).join('')}</div>`;
+ const stp=(k,lab,val)=>`<div class="row"><span class="lab" style="min-width:6.5em">${lab}</span><div class="stp"><button data-act="g-step" data-k="${k}" data-d="-1" aria-label="${lab}: less">−</button><input type="number" inputmode="${k==='size'?'decimal':'numeric'}" step="any" min="0" data-g="${k}" value="${val}" aria-label="${lab}"><button data-act="g-step" data-k="${k}" data-d="1" aria-label="${lab}: more">+</button></div>${k==='size'?`<span class="lab">${u}</span>`:''}</div>`;
+ b.innerHTML=`<label class="tgl"><span><b style="font-weight:500">Show grid</b><small>Switch it off to see the photo without lines</small></span><input type="checkbox" data-g="on"${g.on?' checked':''}></label>
+ ${p.sample?'<p class="warn" style="margin:0 0 14px">Grid changes to the example are not saved. Start a project with your own photo to keep them.</p>':''}
+ <h3 class="gh" style="margin-top:4px">Your canvas</h3>
+ <div class="row" style="margin-top:8px">${seg('g-unit',g.unit,[['cm','cm'],['in','inches']])}<select class="sel" data-g="pre" aria-label="Common canvas sizes" style="flex:1 1 170px"><option value="">Custom size</option>${GPRE[g.unit].map(([a,bb,nm])=>{const[w,h]=g.cw>g.ch?[bb,a]:[a,bb];return`<option value="${a}x${bb}"${pk===a+'x'+bb?' selected':''}>${nm?nm+', ':''}${gf(g,w)} × ${gf(g,h)} ${u}</option>`}).join('')}</select></div>
+ <div class="dims"><label>Width<input type="number" inputmode="decimal" step="any" min="0" data-g="cw" value="${dec2(g.cw)}"></label><span class="x">×</span><label>Height<input type="number" inputmode="decimal" step="any" min="0" data-g="ch" value="${dec2(g.ch)}"></label><span class="x">${u}</span><button class="btn" data-act="g-swap" aria-label="Rotate: swap width and height">Rotate</button></div>
+ <p class="small" style="margin:8px 0 0">Measure the area you will paint, edge to edge.</p>
+ <h3 class="gh">Grid lines</h3>
+ <div class="row" style="margin-top:8px">${seg('g-mode',g.mode,[['size','Squares'],['count','Columns and rows']])}</div>
+ ${g.mode==='size'?stp('size','Square size',dec2(g.size))+`<div class="gchips" id="gchips">${gChips(g)}</div>`:stp('cols','Columns',g.cols)+stp('rows','Rows',g.rows)}
+ <p class="gsum" id="gsum">${esc(gSummary(g))}</p>
+ <h3 class="gh">Fitting the photo</h3>
+ <p class="small" id="gcrop" style="margin:4px 0 4px">${esc(gCropNote(g,s))}</p>
+ <label class="sld"><span>Zoom</span><input type="range" min="1" max="4" step="0.01" data-g="z" value="${g.z}"></label>
+ <label class="sld" id="gsx"${c.w<s.w-1?'':' hidden'}><span>Left to right</span><input type="range" min="0" max="1" step="0.001" data-g="ox" value="${g.ox}"></label>
+ <label class="sld" id="gsy"${c.h<s.h-1?'':' hidden'}><span>Top to bottom</span><input type="range" min="0" max="1" step="0.001" data-g="oy" value="${g.oy}"></label>
+ <div class="row" style="margin-top:6px"><button class="btn" data-act="g-centre">Centre and zoom out</button></div>
+ <h3 class="gh">Line style</h3>
+ <div class="row" style="margin-top:8px">${seg('g-tone',g.tone,[['dark','Dark lines'],['light','Light lines']])}</div>
+ <ul class="plist"><li><label class="chk"><input type="checkbox" data-g="labels"${g.labels?' checked':''}><span>Letters and numbers<small>Columns A, B, C and rows 1, 2, 3, to find each square on the canvas</small></span></label></li><li><label class="chk"><input type="checkbox" data-g="diag"${g.diag?' checked':''}><span>Diagonals<small>Corner-to-corner lines in each square, to help place shapes</small></span></label></li></ul>
+ <h3 class="gh">Marking your canvas</h3>
+ <div class="gmk" id="gmarks" style="margin-top:6px">${gMarks(g)}</div>`}
+/* updates the parts of the Grid tab that depend on the settings, without rebuilding it, so a field being typed in keeps its place */
+function gridLive(){const p=proj(),g=p&&p.grid;if(!g)return;const s=gSrc(p),c=gCrop(g,s),q=id=>document.getElementById(id);
+ if(q('gsum'))q('gsum').textContent=gSummary(g);if(q('gmarks'))q('gmarks').innerHTML=gMarks(g);if(q('gcrop'))q('gcrop').textContent=gCropNote(g,s);if(q('gchips'))q('gchips').innerHTML=gChips(g);
+ if(q('gsx'))q('gsx').hidden=!(c.w<s.w-1);if(q('gsy'))q('gsy').hidden=!(c.h<s.h-1);
+ const on=$('#pbody [data-g=on]');if(on)on.checked=g.on;const pre=$('#pbody [data-g=pre]');if(pre)pre.value=gPreKey(g)}
+function gridInput(el,final){const p=proj(),g=p&&p.grid;if(!g)return;const k=el.dataset.g;
+ if(el.type==='checkbox'){g[k]=el.checked;if(k!=='on')g.on=true;return gridChanged(p,'live')}
+ if(k==='pre'){if(!el.value)return;const[a,b]=el.value.split('x').map(Number),s=gSrc(p),land=g.cw>g.ch||(g.cw===g.ch&&s.w>s.h);g.cw=land?Math.max(a,b):Math.min(a,b);g.ch=land?Math.min(a,b):Math.max(a,b);g.on=true;return gridChanged(p,'render')}
+ const v=parseFloat(el.value),pos=k==='ox'||k==='oy';
+ if(!Number.isFinite(v)||(!pos&&v<=0)){if(final&&el.type==='number')el.value=dec2(g[k]);return}
+ g[k]=k==='cols'||k==='rows'?clamp(Math.round(v),1,60):k==='z'?clamp(v,1,4):pos?clamp(v,0,1):clamp(v,k==='size'?0.1:1,1000);
+ if(final&&el.type==='number')el.value=dec2(g[k]);
+ g.on=true;gridChanged(p,'live')}
+function gridAct(a,b,p){if(a==='add'){p.grid=newGrid(p);return gridChanged(p,'render')}
+ const g=p.grid;if(!g)return;const v=b.dataset.v;
+ if(a==='unit'&&v!==g.unit){const f=v==='in'?1/2.54:2.54,st=GSTEP[v];g.cw=Math.round(g.cw*f*10)/10;g.ch=Math.round(g.ch*f*10)/10;g.size=Math.max(st,Math.round(g.size*f/st)*st);g.unit=v}
+ if(a==='swap'){[g.cw,g.ch]=[g.ch,g.cw];[g.cols,g.rows]=[g.rows,g.cols]}
+ if(a==='mode'&&v!==g.mode){if(v==='count'){const{xs,ys}=gLines(g);g.cols=clamp(xs.length+1,1,60);g.rows=clamp(ys.length+1,1,60)}g.mode=v==='count'?'count':'size'}
+ if(a==='step'){const k=b.dataset.k,d=+b.dataset.d;if(k==='size'){const st=GSTEP[g.unit],lo=Math.max(st,Math.ceil(Math.max(g.cw,g.ch)/100/st)*st);g.size=clamp(d>0?Math.floor(g.size/st+1e-6)*st+st:Math.ceil(g.size/st-1e-6)*st-st,lo,Math.max(lo,g.cw,g.ch))}else g[k]=clamp(g[k]+d,1,60)}
+ if(a==='fit')g.size=+v;
+ if(a==='centre'){g.z=1;g.ox=g.oy=0.5}
+ if(a==='tone')g.tone=v==='light'?'light':'dark';
+ g.on=true;gridChanged(p,'render')}
+function drawGrid(x,p){const g=p&&p.grid;if(!g||!g.on||!cur.src)return;const s=cur.src,c=gCrop(g,s),k=c.k*V.s;
+ const X=c.x*V.s+V.x,Y=c.y*V.s+V.y,W=c.w*V.s,Hh=c.h*V.s,{xs,ys}=gLines(g),dark=g.tone!=='light';
+ const ink=dark?'rgba(17,19,18,.85)':'rgba(255,255,255,.92)',halo=dark?'rgba(255,255,255,.45)':'rgba(0,0,0,.35)';
+ x.save();
+ /* fade the parts of the photo that are not on the canvas */
+ x.fillStyle='rgba(230,230,227,.82)';x.beginPath();x.rect(V.x,V.y,s.w*V.s,s.h*V.s);x.rect(X,Y,W,Hh);x.fill('evenodd');
+ x.save();x.beginPath();x.rect(X,Y,W,Hh);x.clip();
+ if(g.diag){const bx=[0,...xs,g.cw],by=[0,...ys,g.ch];x.beginPath();for(let i=0;i<bx.length-1;i++)for(let j=0;j<by.length-1;j++){const x0=X+bx[i]*k,x1=X+bx[i+1]*k,y0=Y+by[j]*k,y1=Y+by[j+1]*k;x.moveTo(x0,y0);x.lineTo(x1,y1);x.moveTo(x1,y0);x.lineTo(x0,y1)}
+  x.lineWidth=1;x.strokeStyle=dark?'rgba(17,19,18,.4)':'rgba(255,255,255,.55)';x.stroke()}
+ x.beginPath();for(const u of xs){x.moveTo(X+u*k,Y);x.lineTo(X+u*k,Y+Hh)}for(const u of ys){x.moveTo(X,Y+u*k);x.lineTo(X+W,Y+u*k)}
+ x.lineWidth=3;x.strokeStyle=halo;x.stroke();x.lineWidth=1.25;x.strokeStyle=ink;x.stroke();x.restore();
+ x.lineWidth=3;x.strokeStyle=halo;x.strokeRect(X,Y,W,Hh);x.lineWidth=1.5;x.strokeStyle=ink;x.strokeRect(X,Y,W,Hh);
+ if(g.labels){const bx=[0,...xs,g.cw],by=[0,...ys,g.ch];x.font='500 11px Roboto, sans-serif';x.textAlign='center';x.textBaseline='middle';
+  const tag=(t,tx,ty,inside)=>{if(inside){const w=x.measureText(t).width+8;x.fillStyle='rgba(255,255,255,.88)';x.fillRect(tx-w/2,ty-8,w,16)}x.fillStyle=inside?'#1b1d1c':'#5b615e';x.fillText(t,tx,ty+.5)};
+  const outT=Y>=20,ty=outT?Y-11:clamp(Math.max(Y,0)+11,Y+11,Y+Hh-11),outL=X>=24,tx=outL?X-12:clamp(Math.max(X,0)+12,X+12,X+W-12);
+  for(let i=0;i<bx.length-1;i++){const a=X+bx[i]*k,b=X+bx[i+1]*k;if(b-a>=14)tag(colName(i),(a+b)/2,ty,!outT)}
+  for(let j=0;j<by.length-1;j++){const a=Y+by[j]*k,b=Y+by[j+1]*k;if(b-a>=14)tag(String(j+1),tx,(a+b)/2,!outL)}}
+ x.restore()}
+
 /* ---------- canvas ---------- */
 const cv=$('#cv');const STAGE='#e6e6e3';
 const spotR=()=>SPOTS[S.spot]*(cur.src?Math.max(cur.src.w,cur.src.h)/1600:1);
@@ -773,7 +920,10 @@ function avg(src,ix,iy,r){const{w,h}=src,d=src.data.data;let R=0,G=0,B=0,n=0;con
  if(!n)return[128,128,128];return[R/n,G/n,B/n].map(v=>Math.round(cmp(v)*255))}
 function sizeCanvas(){const st=$('#stage');if(!st.clientWidth)return;dpr=Math.min(window.devicePixelRatio||1,2.5);cv.width=Math.round(st.clientWidth*dpr);cv.height=Math.round(st.clientHeight*dpr);if(V.fitted)fit();draw()}
 const stageRO=new ResizeObserver(sizeCanvas);stageRO.observe($('#stage'));
-function fit(){if(!cur.src)return;const W=cv.width/dpr,Hh=cv.height/dpr;const s=Math.min(W/cur.src.w,Hh/cur.src.h)*0.95;V.s=s;V.x=(W-cur.src.w*s)/2;V.y=(Hh-cur.src.h*s)/2;V.fitted=true}
+/* Fit shows the whole photo, or, while the grid is on, the part of the photo that is on the canvas, with room for the grid's labels */
+function fit(){if(!cur.src)return;const W=cv.width/dpr,Hh=cv.height/dpr,p=proj(),g=p&&p.grid&&p.grid.on?p.grid:null;
+ const r=g?gCrop(g,cur.src):{x:0,y:0,w:cur.src.w,h:cur.src.h},pad=g?(g.labels?26:10):0;
+ const s=Math.max(1e-3,g?Math.min((W-2*pad)/r.w,(Hh-2*pad)/r.h):Math.min(W/r.w,Hh/r.h)*0.95);V.s=s;V.x=(W-r.w*s)/2-r.x*s;V.y=(Hh-r.h*s)/2-r.y*s;V.fitted=true}
 const fitS=()=>cur.src?Math.min(cv.width/dpr/cur.src.w,cv.height/dpr/cur.src.h)*0.95:1;
 function buildVals(src){const c=document.createElement('canvas');c.width=src.w;c.height=src.h;const x=c.getContext('2d'),d=src.data.data,o=x.createImageData(src.w,src.h);const G=[0,1,2,3,4].map(i=>greyL((i+.5)*20));
  for(let i=0;i<d.length;i+=4){const Y=.2126*LIN[d[i]]+.7152*LIN[d[i+1]]+.0722*LIN[d[i+2]];const L=Y>0.008856?116*Math.cbrt(Y)-16:903.3*Y;o.data[i]=o.data[i+1]=o.data[i+2]=G[Math.min(4,Math.max(0,Math.floor(L/20)))];o.data[i+3]=255}
@@ -785,7 +935,7 @@ function draw(){const x=cv.getContext('2d');x.setTransform(1,0,0,1,0,0);x.fillSt
  if(!cur.src){x.fillStyle='#5b615e';x.font=`400 ${15*dpr}px Roboto, sans-serif`;x.textAlign='center';x.fillText('Loading photo…',cv.width/2,cv.height/2);return}
  let im=cur.src.cv;if(S.vmode==='values')im=cur.vals||(cur.vals=buildVals(cur.src));if(S.vmode==='map'&&S.pal)im=cur.map||(cur.map=buildMap());
  x.setTransform(V.s*dpr,0,0,V.s*dpr,V.x*dpr,V.y*dpr);x.imageSmoothingEnabled=V.s<3;x.imageSmoothingQuality='high';x.drawImage(im,0,0,cur.src.w,cur.src.h);
- x.setTransform(dpr,0,0,dpr,0,0);const p=proj();
+ x.setTransform(dpr,0,0,dpr,0,0);const p=proj();drawGrid(x,p);
  if(S.vmode==='map'&&!S.pal){x.fillStyle='#fff';x.fillRect(12,12,200,32);x.fillStyle='#1b1d1c';x.font='400 14px Roboto, sans-serif';x.textAlign='left';x.fillText(S.palBusy?'Working out the map…':'Map needs a breakdown',22,33)}
  x.font='500 12px Roboto, sans-serif';x.textAlign='center';x.textBaseline='middle';
  if(p)p.pins.forEach((m,i)=>{if(m.x==null)return;const sx=m.x*cur.src.w*V.s+V.x,sy=m.y*cur.src.h*V.s+V.y;x.fillStyle='rgba(27,29,28,.85)';x.beginPath();x.arc(sx,sy,11,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=1.5;x.stroke();x.fillStyle='#fff';x.fillText(String(i+1),sx,sy+.5)});
